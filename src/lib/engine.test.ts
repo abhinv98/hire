@@ -2,7 +2,7 @@
 import assert from "node:assert/strict";
 import { createHash } from "node:crypto";
 import { test } from "node:test";
-import { act, customerRecord, intact, kmBetween, nearestArea, offer, profileOf, realAnswer, remember, sha256, shortlist, simulateCalls, stateOf, understand, weightOf, type Conversation, type Deal, type Person } from "./engine.ts";
+import { act, customerRecord, intact, isIndianMobile, verifyLimit, kmBetween, nearestArea, offer, profileOf, realAnswer, remember, sha256, shortlist, simulateCalls, stateOf, understand, weightOf, type Conversation, type Deal, type Person } from "./engine.ts";
 
 const at = (minute: number, day = "2026-11-30") => `${day}T10:${String(minute).padStart(2, "0")}:00.000Z`;
 const fresh = (customerId = "c1", workerId = "w1", price = 300, day = "2026-11-30", area = "Kamothe", id = `${customerId}-${workerId}-${day}`): Deal =>
@@ -171,4 +171,16 @@ test("a location picks the nearest area the workers live in", () => {
   assert.equal(nearestArea({ lat: 19.045, lng: 73.072 }), "Kharghar");
   assert.equal(nearestArea({ lat: 18.99, lng: 73.12 }), "Panvel");
   assert.ok(Math.abs(kmBetween({ lat: 19.0196, lng: 73.0975 }, { lat: 19.0473, lng: 73.0699 }) - 4.2) < 0.3, "Kamothe to Kharghar is about 4 km");
+});
+
+test("only an Indian mobile can be checked, and check calls are rationed", () => {
+  assert.ok(isIndianMobile("+919820012345"));
+  for (const bad of ["9820012345", "+91982001234", "+9198200123456", "+915820012345", "+14155550100", "+91 9820012345"]) assert.equal(isIndianMobile(bad), false, bad);
+  const now = Date.parse("2026-12-01T10:00:00Z"), min = 60_000;
+  assert.equal(verifyLimit([], "+919820012345", now), null);
+  assert.match(verifyLimit([{ phone: "+919820012345", at: now - 9 * min }], "+919820012345", now)!, /ten minutes/);
+  assert.equal(verifyLimit([{ phone: "+919820012345", at: now - 11 * min }], "+919820012345", now), null);
+  const ten = Array.from({ length: 10 }, (_, i) => ({ phone: `+9198200000${10 + i}`, at: now - 50 * min }));
+  assert.match(verifyLimit(ten, "+919820012345", now)!, /last hour/);
+  assert.equal(verifyLimit(ten.map((s) => ({ ...s, at: now - 61 * min })), "+919820012345", now), null, "older starts no longer count");
 });

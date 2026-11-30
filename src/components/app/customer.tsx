@@ -14,7 +14,7 @@ import { api, useVoice } from "./voice";
 
 type Card = { id: string; name: string; area: string; trades?: string[]; number: string; jobs: number; repeat: number; onTime: number; isNew: boolean; hiredBefore: number; call: Call; google?: { rating?: number; reviews?: number } };
 type Asked = { ask: Ask; cards: Card[]; intro: Line; calling: Line; answers: Line; note?: string };
-type Me = { person: Person; deals: Array<{ id: string; work: string; worker?: string; workerId: string; step: string; price: number; at: string }>; record: { jobs: number; paidAsAgreed: number }; live?: boolean; livePhones?: number; places?: boolean };
+type Me = { person: Person; deals: Array<{ id: string; work: string; worker?: string; workerId: string; step: string; price: number; at: string }>; record: { jobs: number; paidAsAgreed: number }; live?: boolean; livePhones?: number; places?: boolean; ownPhone?: boolean };
 type Memory = { found: boolean; workerId?: string; line: Line };
 
 const TRADES = ["AC mechanic", "Plumber", "Electrician", "Carpenter", "Painter", "Tailor"];
@@ -46,6 +46,7 @@ export function Customer() {
   const [asked, setAsked] = useState<Asked | null>(null);
   const [count, setCount] = useState(5);
   const [near, setNear] = useState<{ lat: number; lng: number } | null>(null);
+  const [mine, setMine] = useState({ digits: "", code: "", note: "" });
   /** The answers said back again once every real call is in (live mode only). */
   const [late, setLate] = useState<Line | null>(null);
   const [elapsed, setElapsed] = useState(0);
@@ -125,6 +126,17 @@ export function Customer() {
     (p) => { const at = { lat: p.coords.latitude, lng: p.coords.longitude }; setNear(at); if (check) understand(check.need.need, at); },
     () => setError("The browser did not give a location. Say the area instead."),
   );
+  /* Live mode with Twilio: the visitor has Twilio check their own phone, and then that phone rings in place of a worker. */
+  const verifyPhone = async (step: "verify-phone" | "verify-phone/check") => {
+    if (!me) return;
+    setError("");
+    try {
+      const got = await api<{ verified: boolean; code?: string }>(step, { customerId: me.person.id, phone: `+91${mine.digits}` });
+      if (got.verified) { setMine({ ...mine, code: "", note: "" }); await refresh(me.person.id); }
+      else if (got.code) setMine({ ...mine, code: got.code, note: "" });
+      else setMine({ ...mine, note: "Twilio does not list it as checked yet. Finish the call, then press again." });
+    } catch (e) { fault(e); }
+  };
   const hear = async () => {
     const heard = await voice.listen();
     if (!heard) return setError("I did not hear anything. Try again, or type it.");
@@ -204,6 +216,21 @@ export function Customer() {
 
       {stage === "ask" && (
         <section className="app__step">
+          {me?.ownPhone && (
+            <div className="box">
+              <h2>Try a real call on your own phone</h2>
+              {me.person.verifiedPhone ? <p className="hint"><b>Verified. Your phone will ring when you press call.</b> ({me.person.verifiedPhone})</p>
+              : mine.code ? <>
+                  <p>Twilio is calling your phone now. When it asks, key in this code: <b>{mine.code.replace(/^(\d{3})(\d{3})$/, "$1 $2")}</b>.</p>
+                  <button type="button" className="pk-btn" onClick={() => verifyPhone("verify-phone/check")}>I have entered it</button>
+                  {mine.note && <p className="hint">{mine.note}</p>}
+                </>
+              : <div className="row">
+                  <label className="field">+91<input inputMode="numeric" autoComplete="tel-national" value={mine.digits} onChange={(e) => setMine({ ...mine, digits: e.target.value.replace(/\D/g, "").slice(0, 10) })} placeholder="10-digit mobile" aria-label="Your mobile number" /></label>
+                  <button type="button" className="pk-btn" onClick={() => verifyPhone("verify-phone")} disabled={!/^[6-9]\d{9}$/.test(mine.digits)}>Verify my phone</button>
+                </div>}
+            </div>
+          )}
           <h1>What needs doing?</h1>
           <p className="app__sub">Say it the way you would say it on the phone: the work, when, and where if it is not home.</p>
           <div className="app__ask">

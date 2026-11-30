@@ -81,6 +81,14 @@ When all four are set, the first workers on the list are rung for real, one on e
 
 With the Places key, the three ElevenLabs variables are enough for live mode (`HIRE_LIVE_NUMBERS` becomes optional). Without the ElevenLabs variables the Places key is not used, so a real shop is never shown with a made-up answer. If Google returns nobody with a phone, the sample workers are used and the screen says so. The key stays on the server.
 
+**A visitor's own phone (Twilio).** Also set `TWILIO_ACCOUNT_SID` and `TWILIO_AUTH_TOKEN` and /app shows "Try a real call on your own phone". A trial Twilio account calls only numbers it has verified, so:
+
+1. The visitor types an Indian mobile number (+91 and ten digits) and presses "Verify my phone". If Twilio already lists it as verified, that is all; otherwise Twilio calls it and the page shows a six-digit code to key in.
+2. After keying it in, "I have entered it" asks Twilio again, and the number is kept on that visitor's record.
+3. From then on that phone is rung, once, in place of the first worker or place on the list (with Google Maps on, one place is shown). Check calls are limited to ten an hour in all and one per number per ten minutes, and the hourly cap on real calls still applies.
+
+The number is shown only to the visitor who added it and is not logged. It is stored in the server's data file and wiped on redeploy (unless that file sits on a kept volume, as with `docker compose`).
+
 ## Where things are
 
 | Path | What it is |

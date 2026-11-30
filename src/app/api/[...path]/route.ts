@@ -4,7 +4,7 @@
  * every step on two phones, and is the first thing to replace before real use.
  */
 import { existsSync, readFileSync, writeFileSync } from "node:fs";
-import { act, AREAS, customerRecord, intact, kmBetween, NEAR_YOU, nearestArea, offer, profileOf, realAnswer, remember, shortlist, simulateCalls, stateOf, TRADE_NAMES, understand, type Action, type Ask, type Call, type Deal, type Lang, type Person, type Side, type Spot } from "@/lib/engine";
+import { act, AREAS, customerRecord, intact, isIndianMobile, kmBetween, NEAR_YOU, nearestArea, offer, profileOf, realAnswer, remember, shortlist, simulateCalls, stateOf, TRADE_NAMES, understand, verifyLimit, type Action, type Ask, type Call, type Deal, type Lang, type Person, type Side, type Spot } from "@/lib/engine";
 import { clipFile, newId, open, reset, save, welcome, type Data } from "@/lib/store";
 import { callVars, say } from "@/lib/words";
 
@@ -68,6 +68,29 @@ function liveSetup() {
   const { ELEVENLABS_API_KEY: key, HIRE_AGENT_ID: agent, HIRE_AGENT_PHONE_ID: phoneId, HIRE_LIVE_NUMBERS: list, GOOGLE_PLACES_API_KEY: places } = process.env;
   const numbers = (list ?? "").split(",").map((n) => n.trim()).filter(isPhone);
   return key && agent && phoneId && (numbers.length || places) ? { key, agent, phoneId, numbers, places } : null;
+}
+
+/* A visitor's own phone. The Twilio account may be a trial, which calls only numbers it has verified, so a visitor
+   first has Twilio verify their phone (Twilio calls it and asks for a code). On only in live mode with both Twilio
+   variables set. The number is kept on that customer's record and shown to no one else. */
+const TWILIO = "https://api.twilio.com/2010-04-01/Accounts";
+const checkStarts: Array<{ phone: string; at: number }> = [];
+
+function twilioSetup() {
+  const { TWILIO_ACCOUNT_SID: sid, TWILIO_AUTH_TOKEN: token } = process.env;
+  return liveSetup() && sid && token ? { base: `${TWILIO}/${encodeURIComponent(sid)}/OutgoingCallerIds.json`, auth: "Basic " + btoa(`${sid}:${token}`) } : null;
+}
+
+/** Whether Twilio lists the number as verified on this account. Null when Twilio did not answer. */
+async function twilioKnows(tw: NonNullable<ReturnType<typeof twilioSetup>>, phone: string): Promise<boolean | null> {
+  try {
+    const response = await fetch(`${tw.base}?PhoneNumber=${encodeURIComponent(phone)}`, { headers: { Authorization: tw.auth }, signal: AbortSignal.timeout(10_000) });
+    if (!response.ok) return null;
+    const { outgoing_caller_ids: ids = [] } = (await response.json()) as { outgoing_caller_ids?: Array<{ phone_number?: string }> };
+    return ids.some((c) => c.phone_number === phone);
+  } catch {
+    return null;
+  }
 }
 
 /** Up to twenty businesses of the trade near the area from Google Maps (Places API, Text Search), only those with a phone. */
@@ -155,7 +178,7 @@ export async function GET(request: Request, { params }: { params: Promise<{ path
       return { id: d.id, work: d.work, worker: worker?.name, workerId: d.workerId, step: stateOf(d).step, price: stateOf(d).price, at: d.entries[0].at };
     });
     const live = liveSetup();
-    return json({ person, deals, record: customerRecord(id, data.deals), live: !!live, livePhones: live?.numbers.length ?? 0, places: !!live?.places });
+    return json({ person, deals, record: customerRecord(id, data.deals), live: !!live, livePhones: live?.numbers.length ?? 0, places: !!live?.places, ownPhone: !!twilioSetup() });
   }
 
   if (route === "deal") {
@@ -219,6 +242,36 @@ export async function POST(request: Request, { params }: { params: Promise<{ pat
 
   const body = (await request.json().catch(() => ({}))) as Record<string, unknown>;
 
+  if (route === "verify-phone" || route === "verify-phone/check") {
+    const tw = twilioSetup();
+    const person = data.people.find((p) => p.id === body.customerId && p.role === "customer");
+    const phone = String(body.phone ?? "");
+    if (!tw) return fail("Not found.", 404);
+    if (!person) return fail("A customer is needed.");
+    if (!isIndianMobile(phone)) return fail("Give an Indian mobile number: +91 and ten digits.");
+    const known = await twilioKnows(tw, phone);
+    if (known === null) return fail("Twilio is not answering. Try again in a minute.", 502);
+    if (known) {
+      person.verifiedPhone = phone;
+      save();
+      return json({ verified: true });
+    }
+    if (route === "verify-phone/check") return json({ verified: false });
+    const now = Date.now();
+    while (checkStarts.length && now - checkStarts[0].at >= 3_600_000) checkStarts.shift();
+    const limited = verifyLimit(checkStarts, phone, now);
+    if (limited) return fail(limited, 429);
+    checkStarts.push({ phone, at: now });
+    try {
+      const response = await fetch(tw.base, { method: "POST", headers: { Authorization: tw.auth }, body: new URLSearchParams({ PhoneNumber: phone, FriendlyName: "hire tester" }), signal: AbortSignal.timeout(15_000) });
+      const got = (await response.json().catch(() => ({}))) as { validation_code?: string; message?: string };
+      if (!response.ok || !got.validation_code) return fail(`Twilio could not start the check call${got.message ? `: ${got.message}` : "."}`, 502);
+      return json({ verified: false, code: got.validation_code });
+    } catch {
+      return fail("Twilio is not answering. Try again in a minute.", 502);
+    }
+  }
+
   if (route === "understand") {
     const person = data.people.find((p) => p.id === body.customerId);
     const text = String(body.text ?? "").slice(0, 300);
@@ -244,8 +297,10 @@ export async function POST(request: Request, { params }: { params: Promise<{ pat
       placed.push(...Array<number>(count).fill(Date.now()));
     }
     const near = spotOf(body.near);
+    // The phones rung in place of the workers: the customer's own checked phone (one call), else the agreed test phones.
+    const phones = live && person.verifiedPhone && twilioSetup() ? [person.verifiedPhone] : live?.numbers ?? [];
     // Live mode with a Places key: real businesses near the customer, as many as there are test phones in test mode.
-    const found = live?.places ? (await nearby(live.places, need.trade, need.area, near)).slice(0, live.numbers.length ? Math.min(count, live.numbers.length) : count) : [];
+    const found = live?.places ? (await nearby(live.places, need.trade, need.area, near)).slice(0, phones.length ? Math.min(count, phones.length) : count) : [];
     const workers = found.length
       ? found.map((place) => {
           const worker: Person = { id: `g-${place.id}`.replace(/[^\w-]/g, ""), name: place.name.slice(0, 60), phone: place.phone, area: place.address.slice(0, 120), role: "worker", joined: now, trades: [need.trade], google: { rating: place.rating, reviews: place.reviews } };
@@ -253,20 +308,20 @@ export async function POST(request: Request, { params }: { params: Promise<{ pat
           return worker;
         })
       : shortlist({ customerId: person.id, trade: need.trade, area: need.area }, data.people, data.deals, count);
-    const note = live?.places && !found.length ? `Google Maps found nobody with a phone number for this, so these are the sample workers${live.numbers.length ? "" : ", and their calls are simulated"}.` : undefined;
+    const note = live?.places && !found.length ? `Google Maps found nobody with a phone number for this, so these are the sample workers${phones.length ? "" : ", and their calls are simulated"}.` : undefined;
     const calls = simulateCalls(workers, need.when);
     // Live mode: the Google businesses, or else the first sample workers, are rung for real, all at once. Worker i is
     // rung on test phone i when test phones are set; a Google business without them on its own number. A sample
     // worker's number is made up and is never dialled. Every real call's scripted answer is replaced.
     if (live) {
       const vars = callVars(need);
-      const dial = (i: number) => live.numbers[i] ?? (found.length ? found[i].phone : undefined);
+      const dial = (i: number) => phones[i] ?? (found.length ? found[i].phone : undefined);
       await Promise.all(calls.map(async (call, i) => {
         if (found.length) call.km = found[i].km;
         const to = dial(i);
         if (!to) return;
         const id = await ring(live, to, vars);
-        Object.assign(call, { outcome: "none", price: undefined, when: undefined, said: "", seconds: 0, real: { id, at: now, done: !id, test: found.length > 0 && !!live.numbers[i] } });
+        Object.assign(call, { outcome: "none", price: undefined, when: undefined, said: "", seconds: 0, real: { id, at: now, done: !id, test: found.length > 0 && !!phones[i] } });
       }));
     }
     const ask: Ask = { id: newId(), customerId: person.id, need: String(need.need).slice(0, 300), trade: need.trade, when: need.when, area: need.area, lang, calls, at: now };

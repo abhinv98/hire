@@ -26,7 +26,21 @@ export type Person = {
   added?: boolean;
   /** A real business found on Google Maps (live mode with GOOGLE_PLACES_API_KEY). It has no hire record. */
   google?: { rating?: number; reviews?: number };
+  /** A customer's own phone, checked by Twilio, rung in place of the first worker in live mode. Shown only to that customer. */
+  verifiedPhone?: string;
 };
+
+/* ---------- A visitor's own phone (live mode with Twilio) ---------- */
+
+export const isIndianMobile = (phone: string) => /^\+91[6-9]\d{9}$/.test(phone);
+
+/** Each check makes Twilio call a phone, so: at most ten starts an hour in all, and one per number per ten minutes. */
+export function verifyLimit(starts: Array<{ phone: string; at: number }>, phone: string, now: number): string | null {
+  const recent = starts.filter((s) => now - s.at < 3_600_000);
+  if (recent.length >= 10) return "Ten phone checks have been started in the last hour. Try again later.";
+  if (recent.some((s) => s.phone === phone && now - s.at < 600_000)) return "A check call went to this number in the last ten minutes. Wait a little and try again.";
+  return null;
+}
 
 export type Outcome = "free" | "busy" | "none" | "unclear";
 export type Call = {
