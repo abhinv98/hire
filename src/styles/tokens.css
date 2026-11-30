@@ -1,0 +1,83 @@
+/* Generated from the design system's tokens.json by scripts/sync-design-system.py. Edit the tokens there, not here. */
+:root {
+  --ground: #e9e8e3;
+  --paper: #fbfaf6;
+  --sunk: #dbdad3;
+  --copy: #ffe58a;
+  --ink: #181715;
+  --on-ink: #fbfaf6;
+  --muted: #5a5953;
+  --line: #84837c;
+  --field-line: #cfcec8;
+  --accent: #ffc61a;
+  --accent-deep: #8f6b00;
+  --on-accent: #181715;
+  --yes: #0a6676;
+  --on-yes: #ffffff;
+  --yes-tint: #cfe6ea;
+  --no: #b3380d;
+  --no-tint: #f7d9cc;
+  --shadow-btn: 0 1px 2px 0 rgba(0,0,0,0.2);
+  --shadow-field: 0 1px 2px 0 rgba(0,0,0,0.05);
+  --shadow-float: 0 12px 32px -8px rgba(0,0,0,0.28);
+  --space-1: 4px;
+  --space-2: 8px;
+  --space-3: 12px;
+  --space-4: 16px;
+  --space-5: 24px;
+  --space-6: 32px;
+  --space-7: 48px;
+  --space-8: 72px;
+  --space-9: 128px;
+  --radius-slip: 3px;
+  --radius-btn: 8px;
+  --radius-field: 12px;
+  --radius-card: 16px;
+  --radius-pill: 999px;
+  --font-display: var(--font-anek), system-ui, sans-serif;
+  --font-text: var(--font-anek), system-ui, sans-serif;
+  --font-ui: var(--font-hanken), var(--font-anek), system-ui, sans-serif;
+  --font-logo: var(--font-montserrat), system-ui, sans-serif;
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+  --ground: #131311;
+  --paper: #1f1e1b;
+  --sunk: #0b0b0a;
+  --copy: #443806;
+  --ink: #f0eee7;
+  --on-ink: #181715;
+  --muted: #a9a79e;
+  --line: #77766f;
+  --field-line: #3d3c37;
+  --accent: #ffc61a;
+  --accent-deep: #ffdf7a;
+  --on-accent: #181715;
+  --yes: #63c7d8;
+  --on-yes: #0b1d21;
+  --yes-tint: #0f3138;
+  --no: #ff8f63;
+  --no-tint: #43190a;
+    color-scheme: dark;
+  }
+}
+:root[data-theme="dark"] {
+  --ground: #131311;
+  --paper: #1f1e1b;
+  --sunk: #0b0b0a;
+  --copy: #443806;
+  --ink: #f0eee7;
+  --on-ink: #181715;
+  --muted: #a9a79e;
+  --line: #77766f;
+  --field-line: #3d3c37;
+  --accent: #ffc61a;
+  --accent-deep: #ffdf7a;
+  --on-accent: #181715;
+  --yes: #63c7d8;
+  --on-yes: #0b1d21;
+  --yes-tint: #0f3138;
+  --no: #ff8f63;
+  --no-tint: #43190a;
+  color-scheme: dark;
+}

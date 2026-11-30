@@ -1,0 +1,161 @@
+/* The drawn parts of the page: the story that grows out of the headline's bubble, and the fist bump that seals the deal.
+   Everything here is ink line on the yellow field. Movement is in steps (stop motion): things cut or jump a few
+   frames at a time, and every line is redrawn slightly differently several times a second by the "boil" filter. */
+
+/* ---------- Line drawings ---------- */
+.art { display: block; width: 100%; height: auto; overflow: visible; fill: none; stroke: currentColor; stroke-width: var(--line, 3px); stroke-linecap: round; stroke-linejoin: round; }
+.art * { vector-effect: non-scaling-stroke; }
+.art .f { fill: var(--field, var(--bg)); }
+.art .ink { fill: currentColor; stroke: none; }
+.art__text { fill: currentColor; stroke: none; font-family: var(--font-display); font-stretch: 80%; font-weight: 700; font-size: 24px; }
+.art__text--screen { font-size: 27px; }
+.boil { filter: url(#boil); }
+.boil-defs { position: absolute; }
+.flip__b { visibility: hidden; }
+.clock__hand { transform-box: view-box; transform-origin: 100px 100px; transition: transform 0.9s steps(9, end); }
+
+/* ---------- The story: shared ---------- */
+.story { position: relative; }
+.story__cue, .story__field { display: none; }
+.story__stack { display: grid; gap: clamp(14px, 2vw, 24px); width: min(100% - 2 * var(--pad), var(--max)); margin: clamp(56px, 8vw, 96px) auto 0; }
+.story__intro { margin-bottom: 6px; font-family: var(--font-display); font-weight: 600; font-size: clamp(28px, 4vw, 44px); line-height: 1.05; letter-spacing: -0.03em; }
+.panel { --ink: #181715; --on-ink: #fbfaf6; --field: var(--accent); position: relative; overflow: clip; padding: clamp(16px, 3vw, 40px); border-radius: clamp(20px, 2.6vw, 36px); background: var(--accent); color: #181715; }
+.panel__foot { display: flex; align-items: center; gap: 12px; margin-top: 14px; }
+
+/* The set. Positions are percentages of the frame; sizes of type follow the frame's width. */
+.tale { --line: clamp(2.4px, 0.28cqw, 4.8px); position: relative; color: #181715; }
+.tale__frame { position: relative; container-type: size; width: 100%; aspect-ratio: 16 / 9; touch-action: manipulation; }
+.tale__actor { position: absolute; transition: left 0.42s steps(4, end), top 0.42s steps(4, end), width 0.42s steps(4, end); }
+.tale__actor .face { width: 100%; }
+.tale__over { position: absolute; inset: 0; pointer-events: none; }
+.tale__prop { display: block; width: 100%; padding: 0; border: 0; background: none; color: inherit; cursor: pointer; -webkit-tap-highlight-color: transparent; }
+.tale__prop[data-kick] { animation: kick 0.4s steps(4, end); }
+.tale__phone { rotate: -13deg; }
+.tale__words { position: absolute; left: 4%; top: 5%; width: 47%; z-index: 2; }
+.tale__step { display: flex; align-items: center; gap: 10px; font-family: var(--font-ui); font-size: 15px; font-weight: 600; }
+.tale__step b { padding: 5px 9px; border-radius: 6px; background: #181715; color: var(--accent); font-family: var(--font-display); font-stretch: 80%; font-size: 17px; line-height: 1; font-variant-numeric: tabular-nums; }
+.tale__cap { margin-top: 0.45em; font-family: var(--font-display); font-weight: 600; font-size: clamp(24px, 3.5cqw, 56px); line-height: 1.05; letter-spacing: -0.03em; text-wrap: balance; }
+.tale__excuse { position: absolute; z-index: 1; max-width: 28%; padding: 0.5em 0.8em 0.42em; font-family: var(--font-display); font-weight: 600; font-size: clamp(14px, 2.2cqw, 34px); line-height: 1.1; }
+.tale__excuse::before { content: ""; position: absolute; inset: 0; z-index: -1; border: var(--line) solid currentColor; border-radius: 1em 1em 1em 0.2em; background: var(--field); filter: url(#boil); }
+.tale__excuse--more::before { border-style: dashed; }
+.tale__pop { position: absolute; left: 6%; top: 100%; margin-top: -4%; white-space: nowrap; font-family: var(--font-display); font-weight: 600; font-size: clamp(14px, 1.8cqw, 28px); line-height: 1.1; }
+.tale__hi { container-type: inline-size; z-index: 2; }
+.hi-fly { position: relative; display: grid; place-items: center; width: 100%; aspect-ratio: 1.12; border-radius: 22%; background: #181715; color: var(--accent); font-family: var(--font-logo); font-weight: 500; font-size: 56cqw; line-height: 1; letter-spacing: -0.02em; }
+.hi-fly::after { content: ""; position: absolute; left: 18%; top: calc(100% - 1px); width: 26%; height: 20%; background: #181715; clip-path: polygon(0 0, 100% 0, 12% 100%); }
+.tale__spark { position: absolute; z-index: 3; width: clamp(40px, 5cqw, 72px); translate: -50% -50%; pointer-events: none; }
+.tale__reel { position: absolute; left: 4%; bottom: 4%; display: flex; gap: 5px; }
+.tale__reel i { width: 16px; height: 7px; border: 1.5px solid currentColor; border-radius: 1px; }
+.tale__reel i[data-on] { background: currentColor; }
+.tale__hint { position: absolute; right: 4%; bottom: 3.4%; font-family: var(--font-ui); font-size: 15px; font-weight: 600; }
+.tale__cta { position: absolute; left: 50%; bottom: 5%; z-index: 3; translate: -50% 0; white-space: nowrap; }
+
+/* Square set for phones: the words sit above the frame, the hint and the reel under it. */
+.tale[data-layout="tall"] { --line: clamp(2px, 0.7cqw, 3.2px); padding: 122px 0 58px; }
+.tale[data-layout="tall"] .tale__frame { aspect-ratio: 1; }
+.tale[data-layout="tall"] .tale__words { left: 0; top: -122px; width: 100%; }
+.tale[data-layout="tall"] .tale__cap { font-size: clamp(24px, 7.4cqw, 34px); }
+.tale[data-layout="tall"] .tale__excuse { max-width: 46%; font-size: clamp(13px, 4.6cqw, 20px); }
+.tale[data-layout="tall"] .tale__pop { font-size: clamp(13px, 4.6cqw, 20px); }
+.tale[data-layout="tall"] .tale__reel { left: 0; top: calc(100% + 14px); bottom: auto; }
+.tale[data-layout="tall"] .tale__hint { left: 0; right: auto; top: calc(100% + 34px); bottom: auto; font-size: 14px; }
+.tale[data-layout="tall"] .tale__cta { bottom: 3%; }
+
+/* ---------- The story: pinned, on wide screens that are tall enough, when motion is welcome ---------- */
+@media (min-width: 901px) and (min-height: 640px) and (prefers-reduced-motion: no-preference) {
+  .story { height: calc(100vh * var(--len)); }
+  .story__pin { position: sticky; top: 0; height: 100vh; overflow: clip; }
+  .story__first { display: flex; flex-direction: column; height: 100%; }
+  .story__first .hero { flex: 1; display: flex; flex-direction: column; justify-content: center; padding-bottom: 2vh; }
+  .story .hero { --shout: min(clamp(40px, 12.2vw, 176px), 18.5vh); padding-top: clamp(8px, 4vh, 64px); }
+  .story .hero__row { margin-top: clamp(20px, 5vh, 60px); }
+  /* The two "hi"s stay on top of the growing field for a moment, then let go. */
+  .story .shout__hi { z-index: 3; opacity: clamp(0, calc(1 - var(--grown, 0) * 4), 1); }
+  .story__cue { display: flex; align-items: center; justify-content: center; gap: 12px; margin-top: auto; padding: 12px 0 22px; font-family: var(--font-ui); font-size: 14px; font-weight: 500; color: var(--muted); opacity: clamp(0, calc(1 - var(--grown, 0) * 8), 1); }
+  .story__cue i { width: 9px; height: 9px; margin-top: -5px; border-right: 2px solid currentColor; border-bottom: 2px solid currentColor; rotate: 45deg; animation: cue 0.9s steps(3, end) infinite; }
+  .story__field { --ink: #181715; --on-ink: #fbfaf6; --field: var(--accent); display: block; position: absolute; inset: 0; z-index: 2; visibility: hidden; background: var(--accent); color: #181715; }
+  .story__field .tale { position: absolute; inset: 0; }
+  .story__field .tale__frame { position: absolute; left: 50%; top: 50%; width: min(100vw - 2 * var(--pad), (100vh - 84px) * 16 / 9, 1640px); translate: -50% -50%; }
+  /* Words wait until the field has finished growing, so no line of type is ever seen cut by its edge. */
+  .story__field .tale__words, .story__field .tale__hint, .story__skip { opacity: clamp(0, calc((var(--grown, 0) - 0.9) * 10), 1); }
+  .story__skip { position: absolute; right: var(--gutter); top: 22px; z-index: 4; padding: 7px 14px; border: 2px solid #181715; border-radius: 999px; background: transparent; font-family: var(--font-ui); font-size: 14px; font-weight: 600; color: #181715; cursor: pointer; }
+  .story__skip:hover { background: #181715; color: var(--accent); }
+  .story__stack { display: none; }
+}
+
+/* ---------- The demo section ---------- */
+.try__ask { display: grid; grid-template-columns: minmax(0, 560px) minmax(0, 1fr); gap: 12px clamp(16px, 2.4vw, 32px); align-items: center; }
+.try__ask .tries { margin-top: 0; }
+.try .stage { margin-top: clamp(24px, 3vw, 36px); }
+
+/* ---------- The deal: a handshake you scroll through ---------- */
+/* The drawing is 16:9. Its box always stands on the bottom edge of its set, because the arms run out of the bottom
+   of the picture: that way they leave through an edge and never just stop. */
+.deal { padding-bottom: calc(var(--gap-sec) * 0.8); }
+.deal .head { margin-bottom: 0; }
+.shake__pin { position: relative; }
+.shake__set { position: relative; height: clamp(260px, 78vw, 540px); margin-top: clamp(16px, 3vw, 40px); overflow: clip; }
+.shake__frame { position: absolute; left: 50%; bottom: 0; height: 100%; aspect-ratio: 16 / 9; translate: -50% 0; }
+.shake__hands { display: block; width: 100%; height: 100%; }
+.shake__yes { position: absolute; display: grid; place-items: center; align-content: center; width: max(9%, 48px); aspect-ratio: 1; border: 3px solid currentColor; border-radius: 50%; background: var(--accent); color: #181715; rotate: -9deg; }
+.shake__yes--you { left: 27%; top: 24%; }
+.shake__yes--him { left: 73%; top: 28%; rotate: 8deg; }
+.shake__yes b { font-family: var(--font-display); font-weight: 700; font-size: clamp(17px, 2.6vw, 40px); line-height: 1.1; }
+.shake__yes small { font-family: var(--font-ui); font-size: clamp(10px, 0.9vw, 13px); font-weight: 600; line-height: 1; }
+.shake__said { margin: 12px auto 16px; text-align: center; font-family: var(--font-display); font-weight: 600; font-size: clamp(16px, 2vw, 30px); line-height: 1.1; letter-spacing: -0.02em; visibility: hidden; }
+.shake__said[data-on] { visibility: visible; }
+.terms { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); border-top: 2px solid #181715; }
+.terms > div { padding: 18px clamp(14px, 1.6vw, 24px) 0; border-left: 1px solid var(--hair-2); }
+.terms > div:first-child { padding-left: 0; border-left: 0; }
+.terms dt { font-family: var(--font-ui); font-size: 13px; font-weight: 600; color: var(--muted); }
+.terms__value { margin-top: 10px; font-family: var(--font-display); font-stretch: 80%; font-weight: 700; font-size: clamp(30px, 3.3vw, 46px); line-height: 1; }
+.terms__note { max-width: 24em; margin-top: 10px; font-size: 15px; line-height: 1.45; color: var(--muted); }
+
+/* The handshake, pinned: the drawing covers the screen and is pushed down so the hands stay clear of the heading. */
+@media (min-width: 901px) and (min-height: 640px) and (prefers-reduced-motion: no-preference) {
+  .deal { padding-top: 0; }
+  .shake { height: 280vh; }
+  .shake__pin { position: sticky; top: 0; height: 100vh; overflow: clip; padding-top: clamp(64px, 11vh, 120px); }
+  .shake__set { position: absolute; inset: 0; height: auto; margin: 0; overflow: visible; pointer-events: none; }
+  .shake__frame { bottom: -33vh; width: max(100vw, 100vh * 16 / 9); height: auto; }
+  /* Bottom left is the one corner the arms never cross. */
+  .shake__said { position: absolute; left: var(--gutter); bottom: 7vh; margin: 0; max-width: 9em; text-align: left; }
+  .terms { margin-top: clamp(40px, 5vw, 64px); }
+}
+
+@keyframes flip-a { 0%, 49.9% { visibility: visible; } 50%, 100% { visibility: hidden; } }
+@keyframes flip-b { 0%, 49.9% { visibility: hidden; } 50%, 100% { visibility: visible; } }
+@keyframes kick { 0% { translate: -1.5% 1%; rotate: -2deg; } 33% { translate: 1.5% -1%; rotate: 2deg; } 66% { translate: -1% 0; rotate: -1deg; } 100% { translate: 0 0; rotate: 0deg; } }
+@keyframes cap { from { opacity: 0; translate: 0 10px; } to { opacity: 1; translate: 0 0; } }
+@keyframes pop-in { from { opacity: 0; scale: 0.7; } to { opacity: 1; scale: 1; } }
+@keyframes spark { from { scale: 0.4; opacity: 1; } to { scale: 1.5; opacity: 0; } }
+@keyframes cue { from { translate: 0 -3px; } to { translate: 0 5px; } }
+@keyframes stamp { from { scale: 1.8; opacity: 0; } to { scale: 1; opacity: 1; } }
+@keyframes hi-again { 0% { translate: 0 0; opacity: 1; } 50% { translate: -80% -120%; } 100% { translate: 0 0; opacity: 0; } }
+
+@media (prefers-reduced-motion: no-preference) {
+  .flip__a { animation: flip-a 0.44s steps(1, end) infinite; }
+  .flip__b { animation: flip-b 0.44s steps(1, end) infinite; }
+  .tale__cap { animation: cap 0.24s steps(3, end) both; }
+  .tale__excuse, .tale__pop, .tale__hi { animation: pop-in 0.26s steps(3, end) both; }
+  .tale__spark { animation: spark 0.4s steps(4, end) both; }
+  .tale__hi--again { animation: hi-again 0.9s steps(7, end) both; }
+  .shake__yes { animation: stamp 0.3s steps(3, end) both; }
+  .shake__yes--him { animation-delay: 0.12s; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .tale__actor, .clock__hand { transition: none; }
+  .tale__spark, .tale__hi--again { display: none; }
+}
+
+@media (max-width: 900px) {
+  .try__ask { grid-template-columns: minmax(0, 1fr); }
+  .terms { grid-template-columns: repeat(2, minmax(0, 1fr)); row-gap: 28px; border-top: 0; }
+  .terms > div { padding-top: 16px; border-top: 2px solid #181715; border-left: 0; padding-left: 0; }
+}
+@media (max-width: 700px) {
+  /* On a phone the picture is wider than the screen; it is slid across so the clasp ends up in the middle. */
+  .shake__frame { translate: -55% 0; }
+}
+@media (max-width: 520px) {
+  .terms { grid-template-columns: minmax(0, 1fr); }
+}

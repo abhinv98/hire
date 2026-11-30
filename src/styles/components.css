@@ -1,0 +1,176 @@
+/* Design system components (class prefix pk-), copied by scripts/sync-design-system.py. Every colour, radius and shadow comes from tokens.css.
+   Spring easings are generated from the exact damped-spring maths in
+   Spring-It-On by Daniel Holden (MIT). */
+
+:root {
+  /* Motion: three durations, one signature curve, two springs */
+  --dur-quick: 120ms;
+  --dur-base: 220ms;
+  --dur-slow: 420ms;
+  --dur-print: 900ms;
+  --ease-settle: cubic-bezier(0.2, 0, 0, 1);
+  --ease-leave: cubic-bezier(0.4, 0, 1, 1);
+  --ease-stamp: linear(0, 0.118, 0.389, 0.697, 0.961, 1.139, 1.223, 1.228, 1.18, 1.11, 1.041, 0.988, 0.956, 0.945, 0.951, 0.965, 0.982, 0.997, 1.007, 1.012, 1.013, 1.01, 1.006, 1.003, 1, 0.998, 0.997, 0.997, 1);
+  --ease-soft: linear(0, 0.043, 0.148, 0.284, 0.429, 0.567, 0.691, 0.796, 0.879, 0.942, 0.988, 1.018, 1.035, 1.044, 1.046, 1.044, 1.038, 1.032, 1.025, 1.019, 1.014, 1.009, 1.005, 1.002, 1, 0.999, 0.998, 0.998, 1);
+  --stagger: 70ms;
+  --rise: 16px;
+}
+
+[class^="pk-"], [class*=" pk-"] { box-sizing: border-box; }
+
+/* ---------- Button: measured from the reference. 32 high, 8px 16px, 14px medium, a 0.2 gloss, a ring in its own colour, a small drop shadow ---------- */
+.pk-btn {
+  --btn-fill: var(--accent);
+  --btn-ink: var(--on-accent);
+  display: inline-flex; align-items: center; justify-content: center; gap: 8px; flex-shrink: 0;
+  height: 32px; padding: 8px 16px; border: none; border-radius: var(--radius-btn);
+  font-family: var(--font-ui); font-size: 14px; font-weight: 500; line-height: 120%; letter-spacing: normal;
+  color: var(--btn-ink); white-space: nowrap; text-decoration: none; cursor: pointer; user-select: none;
+  background: linear-gradient(180deg, rgba(255, 255, 255, 0.2) 0%, rgba(255, 255, 255, 0) 100%), var(--btn-fill);
+  box-shadow: 0 1px 2px 0 rgba(0, 0, 0, 0.2), 0 0 0 1px var(--btn-fill);
+  transition: filter 150ms cubic-bezier(0.4, 0, 0.2, 1), transform var(--dur-quick) var(--ease-settle), box-shadow var(--dur-quick) var(--ease-settle);
+  -webkit-tap-highlight-color: transparent;
+}
+.pk-btn:hover { filter: brightness(0.96); }
+.pk-btn:active { transform: translateY(1px); filter: brightness(0.92); box-shadow: 0 0 0 1px var(--btn-fill); }
+.pk-btn:focus-visible { outline: 2px solid var(--accent-deep); outline-offset: 3px; }
+.pk-btn svg { width: 14px; height: 14px; flex: none; }
+.pk-btn--lg { height: 40px; font-size: 16px; line-height: 140%; }
+.pk-btn--lg svg { width: 16px; height: 16px; }
+.pk-btn--ink { --btn-fill: var(--ink); --btn-ink: var(--on-ink); }
+.pk-btn--yes { --btn-fill: var(--yes); --btn-ink: var(--on-yes); }
+.pk-btn--quiet { --btn-fill: var(--paper); --btn-ink: var(--ink); background: var(--paper); box-shadow: 0 1px 2px 0 rgba(0, 0, 0, 0.05), 0 0 0 1px var(--field-line); }
+.pk-btn[disabled], .pk-btn[aria-disabled="true"] {
+  --btn-fill: var(--sunk); --btn-ink: var(--muted); background: var(--sunk);
+  box-shadow: none; cursor: not-allowed; filter: none; transform: none;
+}
+.pk-btn[data-busy="true"] { cursor: progress; }
+.pk-btn[data-busy="true"]::before {
+  content: ""; width: 12px; height: 12px; border-radius: 50%;
+  border: 2px solid currentColor; border-right-color: transparent; animation: pk-spin 700ms linear infinite;
+}
+
+/* ---------- Ask field: measured from the reference. 44 high, 480 wide at most, the button 4px in from the edge ---------- */
+.pk-ask {
+  display: flex; align-items: center; width: 100%; max-width: 480px; height: 44px; overflow: hidden;
+  padding: 0 4px 0 8px; background: var(--paper);
+  border: 1px solid var(--field-line); border-radius: var(--radius-field); box-shadow: 0 1px 2px 0 rgba(0, 0, 0, 0.05);
+  transition: border-color 150ms cubic-bezier(0.4, 0, 0.2, 1);
+}
+.pk-ask:focus-within { border-color: var(--ink); }
+.pk-ask input {
+  flex: 1; min-width: 0; padding: 0 12px; border: 0; outline: 0; background: transparent;
+  font-family: var(--font-ui); font-size: 14px; line-height: 21px; color: var(--ink);
+}
+.pk-ask input::placeholder { color: var(--muted); opacity: 1; }
+.pk-ask__mic {
+  flex: none; display: grid; place-items: center; width: 16px; height: 16px; padding: 0; border: 0; background: transparent;
+  color: var(--muted); cursor: pointer; border-radius: 4px;
+  transition: color 150ms cubic-bezier(0.4, 0, 0.2, 1);
+}
+.pk-ask__mic:hover { color: var(--ink); }
+.pk-ask__mic:focus-visible { outline: 2px solid var(--accent-deep); outline-offset: 3px; }
+.pk-ask__mic svg { width: 16px; height: 16px; }
+.pk-ask[data-state="listening"] .pk-ask__mic { color: var(--no); }
+.pk-ask--lg { height: 52px; max-width: 560px; }
+.pk-ask--lg input { font-size: 16px; line-height: 24px; }
+
+/* ---------- Chip: a state, always with its word ---------- */
+.pk-chip {
+  display: inline-flex; align-items: center; gap: 6px; height: 24px; padding: 0 var(--space-2); border-radius: var(--radius-btn);
+  font-family: var(--font-text); font-size: 13px; font-weight: 550; line-height: 1; white-space: nowrap;
+  background: var(--sunk); color: var(--ink);
+}
+.pk-chip::before { content: ""; width: 6px; height: 6px; border-radius: var(--radius-pill); background: currentColor; }
+.pk-chip--yes { background: var(--yes-tint); color: var(--yes); }
+.pk-chip--no { background: var(--no-tint); color: var(--no); }
+.pk-chip--new { background: var(--copy); color: var(--ink); }
+.pk-chip--live::before { animation: pk-pulse 1.4s var(--ease-settle) infinite; }
+
+/* ---------- Slip: the deal on paper, in two copies ---------- */
+.pk-slip {
+  --zz: 9px;
+  position: relative; width: 100%; max-width: 380px; padding: var(--space-5) var(--space-5) calc(var(--space-5) + var(--zz));
+  background: var(--paper); color: var(--ink); border-radius: var(--radius-slip) var(--radius-slip) 0 0;
+  font-family: var(--font-text); font-size: 16px; line-height: 1.4; font-variant-numeric: tabular-nums;
+  -webkit-mask: conic-gradient(from -45deg at bottom, #0000, #000 1deg 89deg, #0000 90deg) 50% 100% / calc(2 * var(--zz)) 100%;
+          mask: conic-gradient(from -45deg at bottom, #0000, #000 1deg 89deg, #0000 90deg) 50% 100% / calc(2 * var(--zz)) 100%;
+}
+.pk-slip--copy { background: var(--copy); }
+.pk-slip__head { display: flex; align-items: baseline; justify-content: space-between; gap: var(--space-3); }
+.pk-slip__name { font-family: var(--font-display); font-size: 28px; font-weight: 700; line-height: 1; letter-spacing: -0.01em; }
+.pk-slip__no { font-size: 13px; color: var(--muted); }
+.pk-perf {
+  height: 4px; margin: var(--space-4) calc(-1 * var(--space-5)); border: 0;
+  background: radial-gradient(circle at center, var(--line) 1.5px, transparent 2px) 0 50% / var(--space-2) 4px repeat-x;
+}
+.pk-row { display: flex; align-items: baseline; gap: var(--space-2); margin: 0; padding: 0; }
+.pk-row + .pk-row { margin-top: var(--space-3); }
+.pk-row dt { font-weight: 550; }
+.pk-row dd { margin: 0; text-align: right; }
+.pk-row i { flex: 1; min-width: 16px; height: 3px; align-self: flex-end; margin-bottom: 6px;
+  background: radial-gradient(circle at center, var(--line) 1.5px, transparent 2px) 0 50% / 8px 3px repeat-x; }
+.pk-total {
+  display: flex; align-items: center; justify-content: space-between; gap: var(--space-3); min-height: 44px;
+  margin: var(--space-4) calc(-1 * var(--space-5)) 0; padding: 0 var(--space-5);
+  background: var(--ink); color: var(--on-ink); font-weight: 550;
+}
+.pk-total b { font-family: var(--font-display); font-size: 24px; font-weight: 700; }
+.pk-stamps { display: flex; gap: var(--space-3); margin-top: var(--space-4); }
+.pk-stamp {
+  display: inline-flex; flex-direction: column; align-items: center; justify-content: center; gap: 2px;
+  min-width: 96px; padding: 9px 12px 7px; border: 2px solid var(--yes); border-radius: var(--radius-btn);
+  color: var(--yes); font-family: var(--font-display); font-weight: 700; font-size: 24px; line-height: 1.3;
+  transform: rotate(-4deg); transform-origin: 50% 60%;
+}
+.pk-stamp small { font-family: var(--font-text); font-size: 12px; font-weight: 550; line-height: 1.2; }
+.pk-stamp:nth-child(2) { transform: rotate(3deg); }
+.pk-stamp[data-state="waiting"] { border-style: dashed; border-color: var(--line); color: var(--muted); }
+.pk-stamp[data-land="true"] { animation: pk-stamp var(--dur-slow) var(--ease-stamp) both; }
+
+/* The two copies as a pair: the worker's copy slides out from under the customer's */
+.pk-pair { position: relative; display: grid; box-sizing: content-box; width: 100%; max-width: 380px; padding: 0 36px 32px 0; }
+.pk-pair > .pk-slip { grid-area: 1 / 1; }
+.pk-pair > .pk-slip--copy { transform: translate(26px, 18px) rotate(3deg); }
+
+/* ---------- Call card: one worker's answer ---------- */
+.pk-call {
+  display: grid; gap: var(--space-4); width: 100%; max-width: 340px; padding: var(--space-5);
+  background: var(--paper); color: var(--ink); border-radius: var(--radius-card); font-family: var(--font-text);
+}
+.pk-call__top { display: flex; align-items: center; gap: var(--space-3); }
+.pk-call__who { flex: 1; min-width: 0; }
+.pk-call__name { font-size: 22px; font-weight: 600; line-height: 1.2; }
+.pk-call__trade { font-size: 14px; color: var(--muted); }
+.pk-avatar {
+  flex: none; display: grid; place-items: center; width: 44px; height: 44px; border-radius: var(--radius-pill);
+  background: var(--copy); color: var(--ink); font-family: var(--font-display); font-size: 20px; font-weight: 700;
+}
+.pk-call__quote { display: flex; gap: var(--space-5); }
+.pk-fact b { display: block; font-family: var(--font-display); font-size: 32px; font-weight: 650; line-height: 1; font-variant-numeric: tabular-nums; }
+.pk-fact span { display: block; margin-top: 4px; font-size: 13px; color: var(--muted); }
+.pk-call__record { margin: 0; font-size: 15px; line-height: 1.45; }
+.pk-call[data-state="calling"] .pk-call__quote, .pk-call[data-state="calling"] .pk-call__record { visibility: hidden; }
+.pk-call[data-state="none"] { background: var(--sunk); }
+
+/* ---------- Voice wave: two voices, ink for the customer, yellow for the worker ---------- */
+.pk-wave { display: flex; align-items: center; gap: 3px; height: 40px; }
+.pk-wave i { flex: none; width: 4px; height: 100%; border-radius: var(--radius-pill); background: var(--ink); transform: scaleY(var(--v, 0.12)); transform-origin: 50% 50%; }
+.pk-wave[data-voice="worker"] i { background: var(--accent); box-shadow: 0 0 0 1px var(--accent-deep); }
+.pk-wave--well { padding: 0 var(--space-3); background: var(--sunk); border-radius: var(--radius-btn); }
+
+/* ---------- Entrances ---------- */
+.pk-rise { animation: pk-rise var(--dur-slow) var(--ease-settle) both; animation-delay: calc(var(--i, 0) * var(--stagger)); }
+.pk-print { animation: pk-print var(--dur-print) var(--ease-soft) both; transform-origin: 50% 0; }
+
+@keyframes pk-rise { from { opacity: 0; transform: translateY(var(--rise)); } to { opacity: 1; transform: none; } }
+@keyframes pk-print { from { clip-path: inset(0 0 100% 0); transform: translateY(-12px); } to { clip-path: inset(0 0 0 0); transform: none; } }
+@keyframes pk-stamp { from { opacity: 0; scale: 1.9; } 30% { opacity: 1; } to { opacity: 1; scale: 1; } }
+@keyframes pk-spin { to { transform: rotate(360deg); } }
+@keyframes pk-pulse { 0%, 100% { opacity: 1; transform: scale(1); } 50% { opacity: 0.35; transform: scale(0.7); } }
+
+@media (prefers-reduced-motion: reduce) {
+  .pk-rise, .pk-print, .pk-stamp[data-land="true"], .pk-seal[data-land="true"] i { animation: none; }
+  .pk-chip--live::before, .pk-btn[data-busy="true"]::before { animation-duration: 0s; animation-iteration-count: 1; }
+  .pk-btn { transition: none; }
+}
