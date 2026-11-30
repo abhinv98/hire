@@ -75,7 +75,7 @@ function liveSetup() {
    first has Twilio verify their phone (Twilio calls it and asks for a code). On only in live mode with both Twilio
    variables set. The number is kept on that customer's record and shown to no one else. */
 const TWILIO = "https://api.twilio.com/2010-04-01/Accounts";
-const checkStarts: Array<{ phone: string; at: number; by: string }> = [];
+const checkStarts: Array<{ phone: string; at: number; by: string; ok: boolean }> = [];
 
 function twilioSetup() {
   const { TWILIO_ACCOUNT_SID: sid, TWILIO_AUTH_TOKEN: token } = process.env;
@@ -250,25 +250,34 @@ export async function POST(request: Request, { params }: { params: Promise<{ pat
     if (!tw) return fail("Not found.", 404);
     if (!person) return fail("A customer is needed.");
     if (!isIndianMobile(phone)) return fail("Give an Indian mobile number: +91 and ten digits.");
-    const known = await twilioKnows(tw, phone);
-    if (known === null) return fail("Twilio is not answering. Try again in a minute.", 502);
-    if (known) {
-      // Listed by Twilio is not proof it is this visitor's phone: only whoever started its check here may take it.
-      if (person.verifiedPhone !== phone && !checkStarts.some((c) => c.phone === phone && c.by === person.id)) return fail("This number is already verified on this account by someone else. Use another phone.", 409);
+    // A number can be taken only by the visitor whose check call was the latest one started here for it, within the
+    // hour. Being listed by Twilio alone proves nothing: the owner's phone and other visitors' phones are listed too.
+    const last = () => checkStarts.filter((c) => c.phone === phone).pop();
+    const mine = () => { const c = last(); return !!c && c.ok && c.by === person.id && Date.now() - c.at < 3_600_000; };
+    if (person.verifiedPhone === phone) return json({ verified: true });
+    if (route === "verify-phone/check") {
+      if (!mine()) return json({ verified: false });
+      const known = await twilioKnows(tw, phone);
+      if (known === null) return fail("Twilio is not answering. Try again in a minute.", 502);
+      if (!known) return json({ verified: false });
       person.verifiedPhone = phone;
       save();
       return json({ verified: true });
     }
-    if (route === "verify-phone/check") return json({ verified: false });
     const now = Date.now();
     while (checkStarts.length && now - checkStarts[0].at >= 3_600_000) checkStarts.shift();
     const limited = verifyLimit(checkStarts, phone, now);
     if (limited) return fail(limited, 429);
-    checkStarts.push({ phone, at: now, by: person.id });
+    const start = { phone, at: now, by: person.id, ok: false };
+    checkStarts.push(start);
+    const known = await twilioKnows(tw, phone);
+    if (known === null) return fail("Twilio is not answering. Try again in a minute.", 502);
+    if (known) return fail("This number is already verified on this account. Use another phone.", 409);
     try {
       const response = await fetch(tw.base, { method: "POST", headers: { Authorization: tw.auth }, body: new URLSearchParams({ PhoneNumber: phone, FriendlyName: "hire tester" }), signal: AbortSignal.timeout(15_000) });
       const got = (await response.json().catch(() => ({}))) as { validation_code?: string; message?: string };
       if (!response.ok || !got.validation_code) return fail(`Twilio could not start the check call${got.message ? `: ${got.message}` : "."}`, 502);
+      start.ok = true;
       return json({ verified: false, code: got.validation_code });
     } catch {
       return fail("Twilio is not answering. Try again in a minute.", 502);
@@ -303,8 +312,9 @@ export async function POST(request: Request, { params }: { params: Promise<{ pat
     if (canRing) {
       const hourAgo = Date.now() - 3_600_000;
       while (placed.length && placed[0] < hourAgo) placed.shift();
-      if (placed.length + count > LIVE_PER_HOUR) return fail("The live-call limit for this hour is reached. Try later.", 429);
-      placed.push(...Array<number>(count).fill(Date.now()));
+      const toRing = phones.length ? Math.min(count, phones.length) : count; // what will really be dialled
+      if (placed.length + toRing > LIVE_PER_HOUR) return fail("The live-call limit for this hour is reached. Try later.", 429);
+      placed.push(...Array<number>(toRing).fill(Date.now()));
     }
     // Live mode with a Places key: real businesses near the customer, as many as there are test phones in test mode.
     const found = live?.places && canRing ? (await nearby(live.places, need.trade, need.area, near)).slice(0, phones.length ? Math.min(count, phones.length) : count) : [];
