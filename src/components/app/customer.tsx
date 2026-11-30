@@ -12,9 +12,9 @@ import { api, useVoice } from "./voice";
  * out, pick a worker, send him the deal, and then follow the job until it is paid and closed.
  */
 
-type Card = { id: string; name: string; area: string; trades?: string[]; number: string; jobs: number; repeat: number; onTime: number; isNew: boolean; hiredBefore: number; call: Call };
-type Asked = { ask: Ask; cards: Card[]; intro: Line; calling: Line; answers: Line };
-type Me = { person: Person; deals: Array<{ id: string; work: string; worker?: string; workerId: string; step: string; price: number; at: string }>; record: { jobs: number; paidAsAgreed: number }; live?: boolean; livePhones?: number };
+type Card = { id: string; name: string; area: string; trades?: string[]; number: string; jobs: number; repeat: number; onTime: number; isNew: boolean; hiredBefore: number; call: Call; google?: { rating?: number; reviews?: number } };
+type Asked = { ask: Ask; cards: Card[]; intro: Line; calling: Line; answers: Line; note?: string };
+type Me = { person: Person; deals: Array<{ id: string; work: string; worker?: string; workerId: string; step: string; price: number; at: string }>; record: { jobs: number; paidAsAgreed: number }; live?: boolean; livePhones?: number; places?: boolean };
 type Memory = { found: boolean; workerId?: string; line: Line };
 
 const TRADES = ["AC mechanic", "Plumber", "Electrician", "Carpenter", "Painter", "Tailor"];
@@ -45,6 +45,7 @@ export function Customer() {
   const [check, setCheck] = useState<{ need: Need; line: Line } | null>(null);
   const [asked, setAsked] = useState<Asked | null>(null);
   const [count, setCount] = useState(5);
+  const [near, setNear] = useState<{ lat: number; lng: number } | null>(null);
   /** The answers said back again once every real call is in (live mode only). */
   const [late, setLate] = useState<Line | null>(null);
   const [elapsed, setElapsed] = useState(0);
@@ -109,16 +110,21 @@ export function Customer() {
 
   const fault = (e: unknown) => setError(e instanceof Error ? e.message : "Something went wrong.");
 
-  const understand = async (said: string) => {
+  const understand = async (said: string, at = near) => {
     if (!me || !said.trim()) return;
     setError("");
     try {
-      const got = await api<{ need: Need; line: Line }>("understand", { text: said, lang, customerId: me.person.id });
+      const got = await api<{ need: Need; line: Line }>("understand", { text: said, lang, customerId: me.person.id, near: at });
       setCheck(got);
       setStage("check");
       voice.speak(got.line);
     } catch (e) { fault(e); }
   };
+  /* When the sentence names no area, the browser's location picks the nearest one (and, with Google Maps on, who is near). */
+  const locate = () => navigator.geolocation?.getCurrentPosition(
+    (p) => { const at = { lat: p.coords.latitude, lng: p.coords.longitude }; setNear(at); if (check) understand(check.need.need, at); },
+    () => setError("The browser did not give a location. Say the area instead."),
+  );
   const hear = async () => {
     const heard = await voice.listen();
     if (!heard) return setError("I did not hear anything. Try again, or type it.");
@@ -128,7 +134,7 @@ export function Customer() {
   const callThem = async () => {
     if (!me || !check) return;
     try {
-      const got = await api<Asked>("ask", { customerId: me.person.id, need: check.need, lang, count });
+      const got = await api<Asked>("ask", { customerId: me.person.id, need: check.need, lang, count, near });
       setElapsed(0);
       setLate(null);
       setAsked(got);
@@ -190,7 +196,10 @@ export function Customer() {
           <select value={lang} onChange={(e) => setLang(e.target.value as Lang)}>{LANGS.map((l) => <option key={l.id} value={l.id}>{l.name}</option>)}</select>
         </label>
       </header>
-      <p className="app__demo">{me?.live ? `Live calls are on: up to ${me.livePhones} real phones will ring. The other calls are simulated.` : <>A demo build. The calls are simulated and nobody&apos;s phone rings. The workers are made up.</>}</p>
+      <p className="app__demo">{!me?.live ? <>A demo build. The calls are simulated and nobody&apos;s phone rings. The workers are made up.</>
+        : !me.places ? `Live calls are on: up to ${me.livePhones} real phones will ring. The other calls are simulated.`
+        : me.livePhones ? `Live calls are on, in test mode: nearby workers are found on Google Maps, and up to ${me.livePhones} of your own test phones ring in place of theirs.`
+        : "Live calls are on: nearby workers are found on Google Maps and their real phones will ring."}</p>
 
       {stage === "ask" && (
         <section className="app__step">
@@ -249,7 +258,8 @@ export function Customer() {
           <p className="app__you">You said: &ldquo;{check.need.need}&rdquo;</p>
           <h1>Did I get it right?</h1>
           <Said line={check.line} onHear={() => voice.speak(check.line)} />
-          <dl className="chips"><div><dt>Work</dt><dd>{check.need.trade}</dd></div><div><dt>When</dt><dd>{check.need.when}</dd></div><div><dt>Where</dt><dd>{check.need.area}</dd></div></dl>
+          <dl className="chips"><div><dt>Work</dt><dd>{check.need.trade}</dd></div><div><dt>When</dt><dd>{check.need.when}</dd></div><div><dt>Where</dt><dd>{check.need.area}{near ? " (near you)" : ""}</dd></div></dl>
+          {!near && !AREAS.some((a) => new RegExp(a, "i").test(check.need.need)) && <button type="button" className="pk-btn pk-btn--quiet" onClick={locate}>Use my location</button>}
           <div className="row">
             <button type="button" className="pk-btn pk-btn--lg pk-btn--yes" onClick={callThem}>Haan, call them</button>
             <button type="button" className="pk-btn pk-btn--lg pk-btn--quiet" onClick={() => setStage("ask")}>Nahin, change it</button>
@@ -262,6 +272,7 @@ export function Customer() {
         <section className="app__step">
           <h1>{allIn ? "Here is what they said" : `Calling ${asked.cards.length} ${asked.ask.trade.toLowerCase()}s`}</h1>
           {allIn ? <Said line={late ?? asked.answers} onHear={() => voice.speak(late ?? asked.answers)} /> : <Said line={asked.calling} />}
+          {asked.note && <p className="hint">{asked.note}</p>}
           <ul className="calls">
             {asked.cards.map((c) => {
               const real = c.call.real;
@@ -270,7 +281,9 @@ export function Customer() {
                 <li key={c.id} data-state={answered ? c.call.outcome : "calling"}>
                   <div className="calls__who">
                     <b>{c.name}</b>{real && <span className="pk-chip">Real call</span>}<span>{c.area} · {c.number}</span>
-                    <span className="calls__record">{c.hiredBefore ? `You hired him ${c.hiredBefore === 1 ? "once" : c.hiredBefore + " times"}. ` : ""}{c.isNew ? "New here: no track record yet." : `${c.jobs} jobs, ${c.repeat} customers hired him again, on time in ${c.onTime}.`} <a href={`/p?id=${c.id}`} target="_blank" rel="noreferrer">His record</a></span>
+                    {c.google ? <span className="calls__record"><span className="pk-chip">From Google Maps</span> {c.google.rating != null ? `${c.google.rating} on Google, ${c.google.reviews ?? 0} reviews` : "No Google rating yet"}{c.call.km != null ? `, ${c.call.km} km away` : ""}.</span>
+                    : <span className="calls__record">{c.hiredBefore ? `You hired him ${c.hiredBefore === 1 ? "once" : c.hiredBefore + " times"}. ` : ""}{c.isNew ? "New here: no track record yet." : `${c.jobs} jobs, ${c.repeat} customers hired him again, on time in ${c.onTime}.`} <a href={`/p?id=${c.id}`} target="_blank" rel="noreferrer">His record</a></span>}
+                    {real?.test && <small>Test mode: your own phone rings in place of this shop.</small>}
                   </div>
                   <div className="calls__said">
                     <span className="pk-chip" data-outcome={answered ? c.call.outcome : "calling"}>{answered ? OUTCOME[c.call.outcome] : real ? "Ringing (real call)" : "Ringing"}</span>

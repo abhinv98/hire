@@ -24,7 +24,7 @@ Try it without installing anything: https://hire-production-e9808c66.up.railway.
 Other commands:
 
 ```bash
-npm test          # the deal engine's rules, 12 tests
+npm test          # the deal engine's rules, 13 tests
 npm run build     # production build
 npm start         # serve the production build
 npm run lint      # eslint
@@ -63,7 +63,7 @@ There are two parts: the front page at `/`, and the working app at `/app`.
 
 ## Live calls (optional)
 
-Without any of this, every call is simulated, as above. To ring real phones, set all four of these (see `.env.example`):
+Without any of this, every call is simulated, as above. To ring real phones, set all four of these (see `.env.example`), or the first three plus `GOOGLE_PLACES_API_KEY` (below):
 
 | Variable | What it is |
 |---|---|
@@ -74,12 +74,19 @@ Without any of this, every call is simulated, as above. To ring real phones, set
 
 When all four are set, the first workers on the list are rung for real, one on each listed number, and the rest stay simulated. The screen says so at the top. A real call shows a "Real call" badge, the transcript and the recording; its answer is read from the collected fields, a price is taken only when the worker said he is free and named one, and a call with no answer after 90 seconds counts as no answer. If any of the four is missing, nothing changes: all calls are simulated.
 
+**Real nearby workers from Google Maps.** Also set `GOOGLE_PLACES_API_KEY` (Places API, New) and the list comes from a Google Maps search for the work in the area (nearest first when the customer taps "Use my location"), keeping only places with a phone number. Each card shows the Google rating and review count instead of a hire record. All of them are rung at once:
+
+- with `HIRE_LIVE_NUMBERS` set (test mode), your test phones ring in place of the shops, one each, so only as many places as test phones are used;
+- without it, each place's own number is rung. Only do this with businesses that expect such calls.
+
+With the Places key, the three ElevenLabs variables are enough for live mode (`HIRE_LIVE_NUMBERS` becomes optional). Without the ElevenLabs variables the Places key is not used, so a real shop is never shown with a made-up answer. If Google returns nobody with a phone, the sample workers are used and the screen says so. The key stays on the server.
+
 ## Where things are
 
 | Path | What it is |
 |---|---|
 | `src/lib/engine.ts` | The rules: a deal and its steps, the seal, payments, understanding a request, the calling order, simulated calls, the worker's record, trust weights, the memory question. No imports; runs on the server, in the browser and under the test runner. |
-| `src/lib/engine.test.ts` | Twelve tests of those rules. |
+| `src/lib/engine.test.ts` | Thirteen tests of those rules. |
 | `src/lib/store.ts` | Storage (one JSON file, `data/hire.json`, or `HIRE_DATA`) and the sample data. |
 | `src/lib/words.ts` | Everything the product says aloud, in three languages, each with its English meaning. |
 | `src/app/api/[...path]/route.ts` | The server: every endpoint the screens use. |

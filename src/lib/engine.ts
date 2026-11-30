@@ -24,13 +24,17 @@ export type Person = {
   visit?: number;
   /** Added by a tester in this demo, not part of the sample data. */
   added?: boolean;
+  /** A real business found on Google Maps (live mode with GOOGLE_PLACES_API_KEY). It has no hire record. */
+  google?: { rating?: number; reviews?: number };
 };
 
 export type Outcome = "free" | "busy" | "none" | "unclear";
 export type Call = {
   workerId: string; outcome: Outcome; price?: number; when?: string; said: string; seconds: number; after: number;
   /** Set only on a real phone call (live mode): the ElevenLabs conversation, when it was placed, and its transcript once done. */
-  real?: { id: string; at: string; done: boolean; lines?: Heard[] };
+  real?: { id: string; at: string; done: boolean; lines?: Heard[]; test?: boolean };
+  /** How far a Google Maps place is from the customer, when the browser gave a location. */
+  km?: number;
 };
 export type Heard = { role: "agent" | "user"; text: string };
 export type Ask = { id: string; customerId: string; need: string; trade: string; when: string; area: string; lang: Lang; calls: Call[]; at: string; dealId?: string };
@@ -277,6 +281,23 @@ const TRADES: Array<[RegExp, string]> = [
 export const AREAS = ["Kamothe", "Kharghar", "Panvel", "Kalamboli", "Belapur", "Nerul", "Vashi", "Seawoods"];
 
 export type Need = { need: string; trade: string; when: string; area: string };
+export type Spot = { lat: number; lng: number };
+
+/** Roughly the middle of each area the sample workers live in. */
+const AREA_AT: Record<string, Spot> = {
+  Kamothe: { lat: 19.0196, lng: 73.0975 }, Kharghar: { lat: 19.0473, lng: 73.0699 }, Panvel: { lat: 18.9894, lng: 73.1175 },
+  Kalamboli: { lat: 19.0236, lng: 73.1006 }, Belapur: { lat: 19.0235, lng: 73.0405 },
+};
+
+/** Straight-line distance in kilometres. */
+export function kmBetween(a: Spot, b: Spot): number {
+  const rad = Math.PI / 180, dLat = (b.lat - a.lat) * rad, dLng = (b.lng - a.lng) * rad;
+  const h = Math.sin(dLat / 2) ** 2 + Math.cos(a.lat * rad) * Math.cos(b.lat * rad) * Math.sin(dLng / 2) ** 2;
+  return 12_742 * Math.asin(Math.sqrt(h));
+}
+
+/** The area, of those the workers live in, nearest to where the customer is. */
+export const nearestArea = (at: Spot) => Object.entries(AREA_AT).sort(([, a], [, b]) => kmBetween(at, a) - kmBetween(at, b))[0][0];
 
 /** Picks the kind of work, the time and the area out of one sentence, by fixed rules. No model, no network. */
 export function understand(text: string, homeArea: string): Need {
@@ -303,7 +324,7 @@ const finished = (deal: Deal) => { const step = stateOf(deal).step; return step 
  * most counted jobs (nearer first when equal), then the ones with no record yet.
  */
 export function shortlist(ask: Pick<Ask, "customerId" | "trade" | "area">, people: Person[], deals: Deal[], count = 5): Person[] {
-  const workers = people.filter((p) => p.role === "worker" && (p.trades?.includes(ask.trade) || ask.trade === "Handyman"));
+  const workers = people.filter((p) => p.role === "worker" && !p.google && (p.trades?.includes(ask.trade) || ask.trade === "Handyman"));
   const rank = (worker: Person) => {
     const mine = deals.some((d) => d.workerId === worker.id && d.customerId === ask.customerId && finished(d));
     const counted = profileOf(worker, people, deals).counted;

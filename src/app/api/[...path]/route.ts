@@ -4,7 +4,7 @@
  * every step on two phones, and is the first thing to replace before real use.
  */
 import { existsSync, readFileSync, writeFileSync } from "node:fs";
-import { act, customerRecord, intact, offer, profileOf, realAnswer, remember, shortlist, simulateCalls, stateOf, understand, type Action, type Ask, type Call, type Deal, type Lang, type Person, type Side } from "@/lib/engine";
+import { act, customerRecord, intact, kmBetween, nearestArea, offer, profileOf, realAnswer, remember, shortlist, simulateCalls, stateOf, understand, type Action, type Ask, type Call, type Deal, type Lang, type Person, type Side, type Spot } from "@/lib/engine";
 import { clipFile, newId, open, reset, save, welcome, type Data } from "@/lib/store";
 import { callVars, say } from "@/lib/words";
 
@@ -15,6 +15,8 @@ const LANGS: Lang[] = ["hi", "mr", "en"];
 const langOf = (value: unknown): Lang => (LANGS.includes(value as Lang) ? (value as Lang) : "hi");
 
 function card(data: Data, worker: Person, customerId: string) {
+  // A business from Google Maps has no hire record, so none is shown for it.
+  if (worker.google) return { id: worker.id, name: worker.name, area: worker.area, trades: worker.trades, number: mask(worker.phone), jobs: 0, repeat: 0, onTime: 0, isNew: true, hiredBefore: 0, google: worker.google };
   const profile = profileOf(worker, data.people, data.deals);
   const before = data.deals.filter((d) => d.workerId === worker.id && d.customerId === customerId && ["done", "closed"].includes(stateOf(d).step)).length;
   return { id: worker.id, name: worker.name, area: worker.area, trades: worker.trades, number: mask(worker.phone), jobs: profile.jobs, repeat: profile.repeat, onTime: profile.onTime, isNew: profile.isNew, hiredBefore: before };
@@ -52,11 +54,46 @@ function summary(data: Data, ask: Ask) {
 const ELEVENLABS = "https://api.elevenlabs.io/v1/convai";
 const LIVE_TIMEOUT = 90_000;
 
+const isPhone = (n: string) => /^\+[1-9]\d{7,14}$/.test(n);
+
+/**
+ * Live mode needs the ElevenLabs key, agent and phone, and someone to ring: agreed test phones (HIRE_LIVE_NUMBERS),
+ * or real businesses found on Google Maps (GOOGLE_PLACES_API_KEY). With test phones set, a Google business is never
+ * dialled on its own number: a test phone rings in its place.
+ */
 function liveSetup() {
-  const { ELEVENLABS_API_KEY: key, HIRE_AGENT_ID: agent, HIRE_AGENT_PHONE_ID: phoneId, HIRE_LIVE_NUMBERS: list } = process.env;
-  const numbers = (list ?? "").split(",").map((n) => n.trim()).filter((n) => /^\+[1-9]\d{7,14}$/.test(n));
-  return key && agent && phoneId && numbers.length ? { key, agent, phoneId, numbers } : null;
+  const { ELEVENLABS_API_KEY: key, HIRE_AGENT_ID: agent, HIRE_AGENT_PHONE_ID: phoneId, HIRE_LIVE_NUMBERS: list, GOOGLE_PLACES_API_KEY: places } = process.env;
+  const numbers = (list ?? "").split(",").map((n) => n.trim()).filter(isPhone);
+  return key && agent && phoneId && (numbers.length || places) ? { key, agent, phoneId, numbers, places } : null;
 }
+
+/** Up to twenty businesses of the trade near the area from Google Maps (Places API, Text Search), only those with a phone. */
+async function nearby(key: string, trade: string, area: string, near: Spot | null) {
+  try {
+    const response = await fetch("https://places.googleapis.com/v1/places:searchText", {
+      method: "POST", signal: AbortSignal.timeout(10_000),
+      headers: { "Content-Type": "application/json", "X-Goog-Api-Key": key, "X-Goog-FieldMask": "places.id,places.displayName,places.internationalPhoneNumber,places.rating,places.userRatingCount,places.location,places.formattedAddress" },
+      body: JSON.stringify({ textQuery: `${trade} in ${area}`, pageSize: 20, ...(near && { locationBias: { circle: { center: { latitude: near.lat, longitude: near.lng }, radius: 5000 } }, rankPreference: "DISTANCE" }) }),
+    });
+    if (!response.ok) return [];
+    type Place = { id?: string; displayName?: { text?: string }; internationalPhoneNumber?: string; rating?: number; userRatingCount?: number; location?: { latitude?: number; longitude?: number }; formattedAddress?: string };
+    const { places = [] } = (await response.json()) as { places?: Place[] };
+    const found = places.flatMap((p) => {
+      const phone = "+" + (p.internationalPhoneNumber ?? "").replace(/\D/g, "");
+      if (!p.id || !p.displayName?.text || !isPhone(phone)) return [];
+      const at = p.location?.latitude != null && p.location.longitude != null ? { lat: p.location.latitude, lng: p.location.longitude } : null;
+      return [{ id: p.id, name: p.displayName.text, phone, address: p.formattedAddress ?? area, rating: p.rating, reviews: p.userRatingCount, km: near && at ? Math.round(kmBetween(near, at) * 10) / 10 : undefined }];
+    });
+    return near ? found.sort((a, b) => (a.km ?? Infinity) - (b.km ?? Infinity)) : found;
+  } catch {
+    return [];
+  }
+}
+
+const spotOf = (value: unknown): Spot | null => {
+  const v = value as Spot | null;
+  return v && Number.isFinite(v.lat) && Number.isFinite(v.lng) && Math.abs(v.lat) <= 90 && Math.abs(v.lng) <= 180 ? { lat: v.lat, lng: v.lng } : null;
+};
 
 /** Places one real call through ElevenLabs and Twilio. Returns the conversation id, or "" when the call was not placed. */
 async function ring(live: NonNullable<ReturnType<typeof liveSetup>>, to: string, vars: Record<string, string>): Promise<string> {
@@ -115,7 +152,7 @@ export async function GET(request: Request, { params }: { params: Promise<{ path
       return { id: d.id, work: d.work, worker: worker?.name, workerId: d.workerId, step: stateOf(d).step, price: stateOf(d).price, at: d.entries[0].at };
     });
     const live = liveSetup();
-    return json({ person, deals, record: customerRecord(id, data.deals), live: !!live, livePhones: live?.numbers.length ?? 0 });
+    return json({ person, deals, record: customerRecord(id, data.deals), live: !!live, livePhones: live?.numbers.length ?? 0, places: !!live?.places });
   }
 
   if (route === "deal") {
@@ -183,7 +220,8 @@ export async function POST(request: Request, { params }: { params: Promise<{ pat
     const person = data.people.find((p) => p.id === body.customerId);
     const text = String(body.text ?? "").slice(0, 300);
     if (!text.trim()) return fail("Say or type what needs doing.");
-    const need = understand(text, person?.area ?? "Kamothe");
+    const near = spotOf(body.near);
+    const need = understand(text, near ? nearestArea(near) : person?.area ?? "Kamothe");
     return json({ need, line: say.readback(langOf(body.lang), need) });
   }
 
@@ -193,22 +231,38 @@ export async function POST(request: Request, { params }: { params: Promise<{ pat
     if (!person || !need?.trade) return fail("A customer and a request are needed.");
     const lang = langOf(body.lang);
     const count = Math.min(5, Math.max(1, Math.round(Number(body.count ?? 5)) || 5));
-    const workers = shortlist({ customerId: person.id, trade: need.trade, area: need.area }, data.people, data.deals, count);
-    const calls = simulateCalls(workers, need.when);
-    // Live mode: the first workers are rung for real, worker i on agreed phone i. Their scripted answer is replaced.
     const live = liveSetup();
+    const near = spotOf(body.near);
+    // Live mode with a Places key: real businesses near the customer, as many as there are test phones in test mode.
+    const found = live?.places ? (await nearby(live.places, need.trade, need.area, near)).slice(0, live.numbers.length ? Math.min(count, live.numbers.length) : count) : [];
+    const workers = found.length
+      ? found.map((place) => {
+          const worker: Person = { id: `g-${place.id}`.replace(/[^\w-]/g, ""), name: place.name.slice(0, 60), phone: place.phone, area: place.address.slice(0, 120), role: "worker", joined: now, trades: [need.trade], google: { rating: place.rating, reviews: place.reviews } };
+          data.people = [...data.people.filter((p) => p.id !== worker.id), worker];
+          return worker;
+        })
+      : shortlist({ customerId: person.id, trade: need.trade, area: need.area }, data.people, data.deals, count);
+    const note = live?.places && !found.length ? `Google Maps found nobody with a phone number for this, so these are the sample workers${live.numbers.length ? "" : ", and their calls are simulated"}.` : undefined;
+    const calls = simulateCalls(workers, need.when);
+    // Live mode: the Google businesses, or else the first sample workers, are rung for real, all at once. Worker i is
+    // rung on test phone i when test phones are set; a Google business without them on its own number. A sample
+    // worker's number is made up and is never dialled. Every real call's scripted answer is replaced.
     if (live) {
       const vars = callVars(need);
-      await Promise.all(calls.slice(0, live.numbers.length).map(async (call, i) => {
-        const id = await ring(live, live.numbers[i], vars);
-        Object.assign(call, { outcome: "none", price: undefined, when: undefined, said: "", seconds: 0, real: { id, at: now, done: !id } });
+      const dial = (i: number) => live.numbers[i] ?? (found.length ? found[i].phone : undefined);
+      await Promise.all(calls.map(async (call, i) => {
+        if (found.length) call.km = found[i].km;
+        const to = dial(i);
+        if (!to) return;
+        const id = await ring(live, to, vars);
+        Object.assign(call, { outcome: "none", price: undefined, when: undefined, said: "", seconds: 0, real: { id, at: now, done: !id, test: found.length > 0 && !!live.numbers[i] } });
       }));
     }
     const ask: Ask = { id: newId(), customerId: person.id, need: String(need.need).slice(0, 300), trade: need.trade, when: need.when, area: need.area, lang, calls, at: now };
     data.asks.push(ask);
     save();
     const { cards, answers } = summary(data, ask);
-    return json({ ask, cards, intro: say.intro(lang, need), calling: say.calling(lang, cards.length), answers });
+    return json({ ask, cards, intro: say.intro(lang, need), calling: say.calling(lang, cards.length), answers, note });
   }
 
   if (route === "deal") {

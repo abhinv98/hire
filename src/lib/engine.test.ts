@@ -2,7 +2,7 @@
 import assert from "node:assert/strict";
 import { createHash } from "node:crypto";
 import { test } from "node:test";
-import { act, customerRecord, intact, offer, profileOf, realAnswer, remember, sha256, shortlist, simulateCalls, stateOf, understand, weightOf, type Conversation, type Deal, type Person } from "./engine.ts";
+import { act, customerRecord, intact, kmBetween, nearestArea, offer, profileOf, realAnswer, remember, sha256, shortlist, simulateCalls, stateOf, understand, weightOf, type Conversation, type Deal, type Person } from "./engine.ts";
 
 const at = (minute: number, day = "2026-11-30") => `${day}T10:${String(minute).padStart(2, "0")}:00.000Z`;
 const fresh = (customerId = "c1", workerId = "w1", price = 300, day = "2026-11-30", area = "Kamothe", id = `${customerId}-${workerId}-${day}`): Deal =>
@@ -165,4 +165,10 @@ test("the customer chooses how many are rung", () => {
   const people = ["a", "b", "c", "d", "e", "f"].map((id) => person(id, "worker", { trades: ["Plumber"] }));
   assert.equal(shortlist({ customerId: "c1", trade: "Plumber", area: "Kamothe" }, people, []).length, 5, "five by default");
   assert.equal(shortlist({ customerId: "c1", trade: "Plumber", area: "Kamothe" }, people, [], 2).length, 2);
+});
+
+test("a location picks the nearest area the workers live in", () => {
+  assert.equal(nearestArea({ lat: 19.045, lng: 73.072 }), "Kharghar");
+  assert.equal(nearestArea({ lat: 18.99, lng: 73.12 }), "Panvel");
+  assert.ok(Math.abs(kmBetween({ lat: 19.0196, lng: 73.0975 }, { lat: 19.0473, lng: 73.0699 }) - 4.2) < 0.3, "Kamothe to Kharghar is about 4 km");
 });
