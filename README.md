@@ -72,7 +72,7 @@ Without any of this, every call is simulated, as above. To ring real phones, set
 | `HIRE_AGENT_PHONE_ID` | The ElevenLabs id of the Twilio number it calls from. |
 | `HIRE_LIVE_NUMBERS` | Comma-separated phone numbers in E.164 form (`+91...`) of people who have agreed to be called. Ring only those. |
 
-When all four are set, the first workers on the list are rung for real, one on each listed number, and the rest stay simulated. The screen says so at the top. A real call shows a "Real call" badge, the transcript and the recording; its answer is read from the collected fields, a price is taken only when the worker said he is free and named one, and a call with no answer after 90 seconds counts as no answer. If any of the four is missing, nothing changes: all calls are simulated.
+When all four are set, the first workers on the list are rung for real, one on each listed number, and the rest stay simulated. The screen says so at the top. A real call shows a "Real call" badge, the transcript and the recording; its answer is read from the collected fields, a price is taken only when the worker said he is free and named one, and a call with no answer after 3 minutes counts as no answer. If any of the four is missing, nothing changes: all calls are simulated.
 
 **Real nearby workers from Google Maps.** Also set `GOOGLE_PLACES_API_KEY` (Places API, New) and the list comes from a Google Maps search for the work in the area (nearest first when the customer taps "Use my location"), keeping only places with a phone number. Each card shows the Google rating and review count instead of a hire record. All of them are rung at once:
 
