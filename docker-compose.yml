@@ -1,0 +1,12 @@
+# Starts hire with one command:  docker compose up
+# Then open http://localhost:3000. No keys, accounts or .env file are needed.
+services:
+  hire:
+    build: .
+    ports:
+      - "3000:3000"
+    volumes:
+      - hire-data:/app/data
+
+volumes:
+  hire-data:

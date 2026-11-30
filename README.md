@@ -13,12 +13,13 @@ npm run dev
 
 Open http://localhost:3000. **No keys, accounts or environment variables are needed.**
 
-With Docker:
+With Docker (one command, then open http://localhost:3000):
 
 ```bash
-docker build -t hire .
-docker run -p 3000:3000 hire
+docker compose up
 ```
+
+Try it without installing anything: https://hire-production-e9808c66.up.railway.app
 
 Other commands:
 
