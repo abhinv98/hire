@@ -52,7 +52,7 @@ function summary(data: Data, ask: Ask) {
    first workers on the list are rung on those, one each, and every other call stays simulated. The key and the
    numbers never leave the server. */
 const ELEVENLABS = "https://api.elevenlabs.io/v1/convai";
-const LIVE_TIMEOUT = 90_000;
+const LIVE_TIMEOUT = 180_000; // ringing + a trial announcement + the talk + analysis can pass 90 s
 
 const isPhone = (n: string) => /^\+[1-9]\d{7,14}$/.test(n);
 
@@ -109,7 +109,7 @@ async function ring(live: NonNullable<ReturnType<typeof liveSetup>>, to: string,
   }
 }
 
-/** Checks one real call that is still out, and writes its answer once it is done (or "no answer" after 90 seconds). */
+/** Checks one real call that is still out, and writes its answer once it is done (or "no answer" after 3 minutes). */
 async function follow(live: ReturnType<typeof liveSetup>, call: Call, asked: string): Promise<boolean> {
   if (!call.real || call.real.done) return false;
   const got = live && call.real.id
