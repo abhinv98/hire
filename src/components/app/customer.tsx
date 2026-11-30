@@ -14,7 +14,7 @@ import { api, useVoice } from "./voice";
 
 type Card = { id: string; name: string; area: string; trades?: string[]; number: string; jobs: number; repeat: number; onTime: number; isNew: boolean; hiredBefore: number; call: Call; google?: { rating?: number; reviews?: number } };
 type Asked = { ask: Ask; cards: Card[]; intro: Line; calling: Line; answers: Line; note?: string };
-type Me = { person: Person; deals: Array<{ id: string; work: string; worker?: string; workerId: string; step: string; price: number; at: string }>; record: { jobs: number; paidAsAgreed: number }; live?: boolean; livePhones?: number; places?: boolean; ownPhone?: boolean };
+type Me = { person: Person; deals: Array<{ id: string; work: string; worker?: string; workerId: string; step: string; price: number; at: string }>; record: { jobs: number; paidAsAgreed: number }; live?: boolean; livePhones?: number; places?: boolean; ownPhone?: boolean; dialShops?: boolean };
 type Memory = { found: boolean; workerId?: string; line: Line };
 
 const TRADES = ["AC mechanic", "Plumber", "Electrician", "Carpenter", "Painter", "Tailor"];
@@ -210,8 +210,9 @@ export function Customer() {
       </header>
       <p className="app__demo">{!me?.live ? <>A demo build. The calls are simulated and nobody&apos;s phone rings. The workers are made up.</>
         : !me.places ? `Live calls are on: up to ${me.livePhones} real phones will ring. The other calls are simulated.`
-        : me.livePhones ? `Live calls are on, in test mode: nearby workers are found on Google Maps, and up to ${me.livePhones} of your own test phones ring in place of theirs.`
-        : "Live calls are on: nearby workers are found on Google Maps and their real phones will ring."}</p>
+        : me.livePhones ? `Live calls are on, in test mode: nearby workers are found on Google Maps, and a test phone rings in place of theirs${me.ownPhone ? " (verify your own phone below to make it yours)" : ""}.`
+        : me.dialShops ? "Live calls are on: nearby workers are found on Google Maps and their real phones will ring."
+        : "Live calls are on: verify your own phone below and the AI will ring it, in place of the nearby workers found on Google Maps. Until you do, calls are simulated."}</p>
       <p className="app__demo">This is the web app, the first version of hire. A phone app comes next, as it gets traction.</p>
 
       {stage === "ask" && (

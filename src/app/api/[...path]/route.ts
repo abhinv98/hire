@@ -55,6 +55,7 @@ const ELEVENLABS = "https://api.elevenlabs.io/v1/convai";
 const LIVE_TIMEOUT = 180_000; // ringing + a trial announcement + the talk + analysis can pass 90 s
 
 const isPhone = (n: string) => /^\+[1-9]\d{7,14}$/.test(n);
+const dialShops = () => process.env.HIRE_DIAL_SHOPS === "1";
 // A cap on real calls across all visitors, so a loop on /ask cannot ring phones or spend credit without end.
 const LIVE_PER_HOUR = Number(process.env.HIRE_LIVE_PER_HOUR) || 30;
 const placed: number[] = [];
@@ -74,7 +75,7 @@ function liveSetup() {
    first has Twilio verify their phone (Twilio calls it and asks for a code). On only in live mode with both Twilio
    variables set. The number is kept on that customer's record and shown to no one else. */
 const TWILIO = "https://api.twilio.com/2010-04-01/Accounts";
-const checkStarts: Array<{ phone: string; at: number }> = [];
+const checkStarts: Array<{ phone: string; at: number; by: string }> = [];
 
 function twilioSetup() {
   const { TWILIO_ACCOUNT_SID: sid, TWILIO_AUTH_TOKEN: token } = process.env;
@@ -178,7 +179,7 @@ export async function GET(request: Request, { params }: { params: Promise<{ path
       return { id: d.id, work: d.work, worker: worker?.name, workerId: d.workerId, step: stateOf(d).step, price: stateOf(d).price, at: d.entries[0].at };
     });
     const live = liveSetup();
-    return json({ person, deals, record: customerRecord(id, data.deals), live: !!live, livePhones: live?.numbers.length ?? 0, places: !!live?.places, ownPhone: !!twilioSetup() });
+    return json({ person, deals, record: customerRecord(id, data.deals), live: !!live, livePhones: live?.numbers.length ?? 0, places: !!live?.places, ownPhone: !!twilioSetup(), dialShops: dialShops() });
   }
 
   if (route === "deal") {
@@ -252,6 +253,8 @@ export async function POST(request: Request, { params }: { params: Promise<{ pat
     const known = await twilioKnows(tw, phone);
     if (known === null) return fail("Twilio is not answering. Try again in a minute.", 502);
     if (known) {
+      // Listed by Twilio is not proof it is this visitor's phone: only whoever started its check here may take it.
+      if (person.verifiedPhone !== phone && !checkStarts.some((c) => c.phone === phone && c.by === person.id)) return fail("This number is already verified on this account by someone else. Use another phone.", 409);
       person.verifiedPhone = phone;
       save();
       return json({ verified: true });
@@ -261,7 +264,7 @@ export async function POST(request: Request, { params }: { params: Promise<{ pat
     while (checkStarts.length && now - checkStarts[0].at >= 3_600_000) checkStarts.shift();
     const limited = verifyLimit(checkStarts, phone, now);
     if (limited) return fail(limited, 429);
-    checkStarts.push({ phone, at: now });
+    checkStarts.push({ phone, at: now, by: person.id });
     try {
       const response = await fetch(tw.base, { method: "POST", headers: { Authorization: tw.auth }, body: new URLSearchParams({ PhoneNumber: phone, FriendlyName: "hire tester" }), signal: AbortSignal.timeout(15_000) });
       const got = (await response.json().catch(() => ({}))) as { validation_code?: string; message?: string };
@@ -291,16 +294,20 @@ export async function POST(request: Request, { params }: { params: Promise<{ pat
     if (live) {
       // Real people are about to be rung: take only work, areas and times the app itself produces, and keep to the hourly cap.
       if (!TRADE_NAMES.includes(need.trade) || ![...AREAS, NEAR_YOU].includes(need.area) || typeof need.when !== "string" || need.when.length > 40) return fail("A customer and a request are needed.");
+    }
+    const near = spotOf(body.near);
+    // The phones rung in place of the workers: the customer's own checked phone (one call), else the agreed test phones.
+    const phones = live && person.verifiedPhone && twilioSetup() ? [person.verifiedPhone] : live?.numbers ?? [];
+    // A business's own number is dialled only when HIRE_DIAL_SHOPS=1. With no phone to ring, this request is simulated.
+    const canRing = !!live && (phones.length > 0 || (!!live.places && dialShops()));
+    if (canRing) {
       const hourAgo = Date.now() - 3_600_000;
       while (placed.length && placed[0] < hourAgo) placed.shift();
       if (placed.length + count > LIVE_PER_HOUR) return fail("The live-call limit for this hour is reached. Try later.", 429);
       placed.push(...Array<number>(count).fill(Date.now()));
     }
-    const near = spotOf(body.near);
-    // The phones rung in place of the workers: the customer's own checked phone (one call), else the agreed test phones.
-    const phones = live && person.verifiedPhone && twilioSetup() ? [person.verifiedPhone] : live?.numbers ?? [];
     // Live mode with a Places key: real businesses near the customer, as many as there are test phones in test mode.
-    const found = live?.places ? (await nearby(live.places, need.trade, need.area, near)).slice(0, phones.length ? Math.min(count, phones.length) : count) : [];
+    const found = live?.places && canRing ? (await nearby(live.places, need.trade, need.area, near)).slice(0, phones.length ? Math.min(count, phones.length) : count) : [];
     const workers = found.length
       ? found.map((place) => {
           const worker: Person = { id: `g-${place.id}`.replace(/[^\w-]/g, ""), name: place.name.slice(0, 60), phone: place.phone, area: place.address.slice(0, 120), role: "worker", joined: now, trades: [need.trade], google: { rating: place.rating, reviews: place.reviews } };
@@ -308,12 +315,12 @@ export async function POST(request: Request, { params }: { params: Promise<{ pat
           return worker;
         })
       : shortlist({ customerId: person.id, trade: need.trade, area: need.area }, data.people, data.deals, count);
-    const note = live?.places && !found.length ? `Google Maps found nobody with a phone number for this, so these are the sample workers${phones.length ? "" : ", and their calls are simulated"}.` : undefined;
+    const note = live && !canRing ? "Verify your own phone above to hear a real call. Until then these calls are simulated, with sample workers." : live?.places && !found.length ? `Google Maps found nobody with a phone number for this, so these are the sample workers${phones.length ? "" : ", and their calls are simulated"}.` : undefined;
     const calls = simulateCalls(workers, need.when);
     // Live mode: the Google businesses, or else the first sample workers, are rung for real, all at once. Worker i is
     // rung on test phone i when test phones are set; a Google business without them on its own number. A sample
     // worker's number is made up and is never dialled. Every real call's scripted answer is replaced.
-    if (live) {
+    if (live && canRing) {
       const vars = callVars(need);
       const dial = (i: number) => phones[i] ?? (found.length ? found[i].phone : undefined);
       await Promise.all(calls.map(async (call, i) => {

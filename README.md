@@ -89,6 +89,8 @@ With the Places key, the three ElevenLabs variables are enough for live mode (`H
 
 The number is shown only to the visitor who added it and is not logged. It is stored in the server's data file and wiped on redeploy (unless that file sits on a kept volume, as with `docker compose`).
 
+A business found on Google Maps is rung on its own number only when `HIRE_DIAL_SHOPS=1` is set. Without it, the phones that ring are the test phones in `HIRE_LIVE_NUMBERS` or a visitor's own verified phone, and a visitor with neither gets simulated calls. A number already verified on the Twilio account can be taken only by the visitor who started its check.
+
 ## Where things are
 
 | Path | What it is |
