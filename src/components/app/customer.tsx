@@ -200,6 +200,7 @@ export function Customer() {
         : !me.places ? `Live calls are on: up to ${me.livePhones} real phones will ring. The other calls are simulated.`
         : me.livePhones ? `Live calls are on, in test mode: nearby workers are found on Google Maps, and up to ${me.livePhones} of your own test phones ring in place of theirs.`
         : "Live calls are on: nearby workers are found on Google Maps and their real phones will ring."}</p>
+      <p className="app__demo">This is the web app, the first version of hire. A phone app comes next, as it gets traction.</p>
 
       {stage === "ask" && (
         <section className="app__step">
