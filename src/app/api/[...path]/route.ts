@@ -4,9 +4,9 @@
  * every step on two phones, and is the first thing to replace before real use.
  */
 import { existsSync, readFileSync, writeFileSync } from "node:fs";
-import { act, customerRecord, intact, offer, profileOf, remember, shortlist, simulateCalls, stateOf, understand, type Action, type Ask, type Deal, type Lang, type Person, type Side } from "@/lib/engine";
+import { act, customerRecord, intact, offer, profileOf, realAnswer, remember, shortlist, simulateCalls, stateOf, understand, type Action, type Ask, type Call, type Deal, type Lang, type Person, type Side } from "@/lib/engine";
 import { clipFile, newId, open, reset, save, welcome, type Data } from "@/lib/store";
-import { say } from "@/lib/words";
+import { callVars, say } from "@/lib/words";
 
 const json = (body: unknown, status = 200) => Response.json(body, { status, headers: { "Cache-Control": "no-store" } });
 const fail = (message: string, status = 400) => json({ error: message }, status);
@@ -37,6 +37,56 @@ function view(data: Data, deal: Deal, as: Side) {
   };
 }
 
+/** The calls of a request as cards, and the answers said back: how many are free, and the first one's offer. */
+function summary(data: Data, ask: Ask) {
+  const cards = ask.calls.map((call) => ({ ...card(data, data.people.find((p) => p.id === call.workerId)!, ask.customerId), call }));
+  const free = cards.filter((c) => c.call.outcome === "free");
+  const first = free[0];
+  return { cards, answers: say.answers(ask.lang, { free: free.length, name: first?.name, when: first?.call.when, price: first?.call.price, jobs: first?.jobs, repeat: first?.repeat }) };
+}
+
+/* ---------- Real calls (optional) ----------
+   On only when all four variables are set. HIRE_LIVE_NUMBERS holds the phones of people who agreed to be rung; the
+   first workers on the list are rung on those, one each, and every other call stays simulated. The key and the
+   numbers never leave the server. */
+const ELEVENLABS = "https://api.elevenlabs.io/v1/convai";
+const LIVE_TIMEOUT = 90_000;
+
+function liveSetup() {
+  const { ELEVENLABS_API_KEY: key, HIRE_AGENT_ID: agent, HIRE_AGENT_PHONE_ID: phoneId, HIRE_LIVE_NUMBERS: list } = process.env;
+  const numbers = (list ?? "").split(",").map((n) => n.trim()).filter((n) => /^\+[1-9]\d{7,14}$/.test(n));
+  return key && agent && phoneId && numbers.length ? { key, agent, phoneId, numbers } : null;
+}
+
+/** Places one real call through ElevenLabs and Twilio. Returns the conversation id, or "" when the call was not placed. */
+async function ring(live: NonNullable<ReturnType<typeof liveSetup>>, to: string, vars: Record<string, string>): Promise<string> {
+  try {
+    const response = await fetch(`${ELEVENLABS}/twilio/outbound-call`, {
+      method: "POST", headers: { "xi-api-key": live.key, "Content-Type": "application/json" }, signal: AbortSignal.timeout(15_000),
+      body: JSON.stringify({ agent_id: live.agent, agent_phone_number_id: live.phoneId, to_number: to, conversation_initiation_client_data: { dynamic_variables: vars } }),
+    });
+    const got = (await response.json().catch(() => ({}))) as { success?: boolean; conversation_id?: string | null };
+    return response.ok && got.success !== false && typeof got.conversation_id === "string" ? got.conversation_id : "";
+  } catch {
+    return "";
+  }
+}
+
+/** Checks one real call that is still out, and writes its answer once it is done (or "no answer" after 90 seconds). */
+async function follow(live: ReturnType<typeof liveSetup>, call: Call, asked: string): Promise<boolean> {
+  if (!call.real || call.real.done) return false;
+  const got = live && call.real.id
+    ? await fetch(`${ELEVENLABS}/conversations/${encodeURIComponent(call.real.id)}`, { headers: { "xi-api-key": live.key }, signal: AbortSignal.timeout(10_000) }).then((r) => (r.ok ? r.json() : null)).catch(() => null)
+    : null;
+  const answer = got ? realAnswer(got) : null;
+  if (!answer && Date.now() - Date.parse(call.real.at) < LIVE_TIMEOUT) return false;
+  const { lines, ...rest } = answer ?? { outcome: "none" as const, said: "", seconds: 0, lines: undefined };
+  Object.assign(call, { price: undefined, when: undefined, ...rest });
+  if (call.outcome === "free") call.when ??= asked;
+  call.real = { ...call.real, done: true, lines };
+  return true;
+}
+
 function find(data: Data, id: string | null, token: string | null): { deal: Deal; as: Side } | null {
   if (token) {
     const deal = data.deals.find((d) => d.token === token);
@@ -64,7 +114,8 @@ export async function GET(request: Request, { params }: { params: Promise<{ path
       const worker = data.people.find((p) => p.id === d.workerId);
       return { id: d.id, work: d.work, worker: worker?.name, workerId: d.workerId, step: stateOf(d).step, price: stateOf(d).price, at: d.entries[0].at };
     });
-    return json({ person, deals, record: customerRecord(id, data.deals) });
+    const live = liveSetup();
+    return json({ person, deals, record: customerRecord(id, data.deals), live: !!live, livePhones: live?.numbers.length ?? 0 });
   }
 
   if (route === "deal") {
@@ -84,6 +135,24 @@ export async function GET(request: Request, { params }: { params: Promise<{ path
     const found = remember(q.get("customerId") ?? "", q.get("q") ?? "", data.people, data.deals);
     const date = found.found ? new Date(found.at).toLocaleDateString("en-IN", { day: "numeric", month: "long", year: "numeric" }) : undefined;
     return json({ ...found, line: say.memory(lang, found.found ? { found: true, worker: found.worker, work: found.work, price: found.price, date } : { found: false }) });
+  }
+
+  if (route === "live") {
+    const ask = data.asks.find((a) => a.id === q.get("ask"));
+    if (!ask) return fail("That request was not found.", 404);
+    const live = liveSetup();
+    const changed = await Promise.all(ask.calls.map((call) => follow(live, call, ask.when)));
+    if (changed.some(Boolean)) save();
+    return json(summary(data, ask));
+  }
+
+  if (route === "call-audio") {
+    const id = q.get("id") ?? "";
+    const live = liveSetup();
+    if (!live || !id || !data.asks.some((a) => a.calls.some((c) => c.real?.id === id))) return fail("That recording was not found.", 404);
+    const upstream = await fetch(`${ELEVENLABS}/conversations/${encodeURIComponent(id)}/audio`, { headers: { "xi-api-key": live.key } }).catch(() => null);
+    if (!upstream?.ok || !upstream.body) return fail("The recording is not ready yet.", 404);
+    return new Response(upstream.body, { headers: { "Content-Type": upstream.headers.get("content-type") ?? "audio/mpeg", "Cache-Control": "private, max-age=3600" } });
   }
 
   if (route === "clip") {
@@ -123,19 +192,23 @@ export async function POST(request: Request, { params }: { params: Promise<{ pat
     const need = body.need as { need: string; trade: string; when: string; area: string } | undefined;
     if (!person || !need?.trade) return fail("A customer and a request are needed.");
     const lang = langOf(body.lang);
-    const workers = shortlist({ customerId: person.id, trade: need.trade, area: need.area }, data.people, data.deals);
-    const ask: Ask = { id: newId(), customerId: person.id, need: String(need.need).slice(0, 300), trade: need.trade, when: need.when, area: need.area, lang, calls: simulateCalls(workers, need.when), at: now };
+    const count = Math.min(5, Math.max(1, Math.round(Number(body.count ?? 5)) || 5));
+    const workers = shortlist({ customerId: person.id, trade: need.trade, area: need.area }, data.people, data.deals, count);
+    const calls = simulateCalls(workers, need.when);
+    // Live mode: the first workers are rung for real, worker i on agreed phone i. Their scripted answer is replaced.
+    const live = liveSetup();
+    if (live) {
+      const vars = callVars(need);
+      await Promise.all(calls.slice(0, live.numbers.length).map(async (call, i) => {
+        const id = await ring(live, live.numbers[i], vars);
+        Object.assign(call, { outcome: "none", price: undefined, when: undefined, said: "", seconds: 0, real: { id, at: now, done: !id } });
+      }));
+    }
+    const ask: Ask = { id: newId(), customerId: person.id, need: String(need.need).slice(0, 300), trade: need.trade, when: need.when, area: need.area, lang, calls, at: now };
     data.asks.push(ask);
     save();
-    const cards = ask.calls.map((call) => ({ ...card(data, workers.find((w) => w.id === call.workerId)!, person.id), call }));
-    const free = cards.filter((c) => c.call.outcome === "free");
-    const first = free[0];
-    return json({
-      ask, cards,
-      intro: say.intro(lang, need),
-      calling: say.calling(lang, cards.length),
-      answers: say.answers(lang, { free: free.length, name: first?.name, when: first?.call.when, price: first?.call.price, jobs: first?.jobs, repeat: first?.repeat }),
-    });
+    const { cards, answers } = summary(data, ask);
+    return json({ ask, cards, intro: say.intro(lang, need), calling: say.calling(lang, cards.length), answers });
   }
 
   if (route === "deal") {

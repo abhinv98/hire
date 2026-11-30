@@ -2,7 +2,7 @@
 import assert from "node:assert/strict";
 import { createHash } from "node:crypto";
 import { test } from "node:test";
-import { act, customerRecord, intact, offer, profileOf, remember, sha256, shortlist, simulateCalls, stateOf, understand, weightOf, type Deal, type Person } from "./engine.ts";
+import { act, customerRecord, intact, offer, profileOf, realAnswer, remember, sha256, shortlist, simulateCalls, stateOf, understand, weightOf, type Conversation, type Deal, type Person } from "./engine.ts";
 
 const at = (minute: number, day = "2026-11-30") => `${day}T10:${String(minute).padStart(2, "0")}:00.000Z`;
 const fresh = (customerId = "c1", workerId = "w1", price = 300, day = "2026-11-30", area = "Kamothe", id = `${customerId}-${workerId}-${day}`): Deal =>
@@ -135,4 +135,34 @@ test("each side has a record the other can read", () => {
   const answer = remember("c1", "AC pichhle saal kisne theek kiya tha?", people, [paid, owing]);
   assert.ok(answer.found && answer.worker === "w1" && answer.price === 500, "the most recent matching job is the answer");
   assert.equal(remember("c1", "nal kisne theek kiya?", people, [paid, owing]).found, false);
+});
+
+test("a real call's answer is read from what the agent collected, and no price is ever guessed", () => {
+  const talk = (worker: string) => [{ role: "agent", message: "Namaste, AC ka kaam hai. Free hain?" }, { role: "user", message: `  ${worker}  ` }];
+  const call = (fields: Record<string, unknown>, extra: Partial<Conversation> = {}): Conversation => ({
+    status: "done", transcript: talk("Haan, 400 lagega, 6 baje aata hoon."), metadata: { call_duration_secs: 33, phone_call: { call_result: "answered" } },
+    analysis: { data_collection_results: Object.fromEntries(Object.entries(fields).map(([k, value]) => [k, { value }])) }, ...extra,
+  });
+  assert.equal(realAnswer({ status: "in-progress" }), null, "still ringing or talking");
+  assert.equal(realAnswer({ status: "processing" }), null, "still being analysed");
+  const free = realAnswer(call({ free: true, price: 400, time: " shaam 6 baje " }))!;
+  assert.deepEqual([free.outcome, free.price, free.when, free.said, free.seconds], ["free", 400, "shaam 6 baje", "Haan, 400 lagega, 6 baje aata hoon.", 33]);
+  assert.deepEqual(free.lines.map((l) => l.role), ["agent", "user"], "the transcript is kept for the card");
+  assert.equal(realAnswer(call({ free: false, price: 400 }))!.outcome, "busy");
+  assert.equal(realAnswer(call({ free: false }))!.price, undefined);
+  for (const fields of [{ free: true }, { free: true, price: null }, { free: true, price: "400" }, { free: null, price: 400 }, {}]) {
+    const got = realAnswer(call(fields))!;
+    assert.deepEqual([got.outcome, got.price], ["unclear", undefined], JSON.stringify(fields));
+  }
+  assert.equal(realAnswer(call({ free: true, price: 400 }, { analysis: null }))!.outcome, "unclear", "no analysis at all");
+  assert.equal(realAnswer(call({ free: true, price: 400 }, { status: "failed" }))!.outcome, "none");
+  assert.equal(realAnswer(call({ free: true, price: 400 }, { transcript: [{ role: "agent", message: "Namaste?" }] }))!.outcome, "none", "nobody spoke back");
+  assert.equal(realAnswer(call({ free: true, price: 400 }, { metadata: { phone_call: { call_result: "voicemail" } } }))!.outcome, "none");
+  assert.equal(realAnswer(call({ free: true, price: 400 }, { metadata: { phone_call: { call_result: "no_answer" } } }))!.outcome, "none");
+});
+
+test("the customer chooses how many are rung", () => {
+  const people = ["a", "b", "c", "d", "e", "f"].map((id) => person(id, "worker", { trades: ["Plumber"] }));
+  assert.equal(shortlist({ customerId: "c1", trade: "Plumber", area: "Kamothe" }, people, []).length, 5, "five by default");
+  assert.equal(shortlist({ customerId: "c1", trade: "Plumber", area: "Kamothe" }, people, [], 2).length, 2);
 });

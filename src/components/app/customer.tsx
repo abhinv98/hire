@@ -14,7 +14,7 @@ import { api, useVoice } from "./voice";
 
 type Card = { id: string; name: string; area: string; trades?: string[]; number: string; jobs: number; repeat: number; onTime: number; isNew: boolean; hiredBefore: number; call: Call };
 type Asked = { ask: Ask; cards: Card[]; intro: Line; calling: Line; answers: Line };
-type Me = { person: Person; deals: Array<{ id: string; work: string; worker?: string; workerId: string; step: string; price: number; at: string }>; record: { jobs: number; paidAsAgreed: number } };
+type Me = { person: Person; deals: Array<{ id: string; work: string; worker?: string; workerId: string; step: string; price: number; at: string }>; record: { jobs: number; paidAsAgreed: number }; live?: boolean; livePhones?: number };
 type Memory = { found: boolean; workerId?: string; line: Line };
 
 const TRADES = ["AC mechanic", "Plumber", "Electrician", "Carpenter", "Painter", "Tailor"];
@@ -44,6 +44,9 @@ export function Customer() {
   const [text, setText] = useState("");
   const [check, setCheck] = useState<{ need: Need; line: Line } | null>(null);
   const [asked, setAsked] = useState<Asked | null>(null);
+  const [count, setCount] = useState(5);
+  /** The answers said back again once every real call is in (live mode only). */
+  const [late, setLate] = useState<Line | null>(null);
   const [elapsed, setElapsed] = useState(0);
   const [deal, setDeal] = useState<DealView | null>(null);
   const [error, setError] = useState("");
@@ -81,13 +84,28 @@ export function Customer() {
   /* While the calls are out, a clock runs so each answer appears when that worker "picks up". */
   const askId = asked?.ask.id;
   const answers = asked?.answers;
+  const hasReal = asked?.cards.some((c) => c.call.real) ?? false;
   useEffect(() => {
     if (!askId || stage !== "calls") return;
     const began = Date.now();
     const timer = window.setInterval(() => setElapsed(Date.now() - began), 200);
-    const spoken = window.setTimeout(() => { if (answers) speak(answers); }, 5000);
+    const spoken = window.setTimeout(() => { if (answers && !hasReal) speak(answers); }, 5000);
     return () => { window.clearInterval(timer); window.clearTimeout(spoken); };
-  }, [askId, stage, answers, speak]);
+  }, [askId, stage, answers, speak, hasReal]);
+
+  /* Real calls (live mode) are asked about every two seconds until each one is answered or has timed out. */
+  const pending = asked?.cards.some((c) => c.call.real && !c.call.real.done) ?? false;
+  useEffect(() => {
+    if (!askId || stage !== "calls" || !pending) return;
+    const timer = window.setInterval(() => {
+      api<{ cards: Card[]; answers: Line }>(`live?ask=${askId}`).then((got) => {
+        setAsked((a) => (a && a.ask.id === askId ? { ...a, cards: got.cards } : a));
+        if (!got.cards.some((c) => c.call.real && !c.call.real.done)) setLate(got.answers);
+      }).catch(() => {});
+    }, 2000);
+    return () => window.clearInterval(timer);
+  }, [askId, stage, pending]);
+  useEffect(() => { if (late) speak(late); }, [late, speak]);
 
   const fault = (e: unknown) => setError(e instanceof Error ? e.message : "Something went wrong.");
 
@@ -110,8 +128,9 @@ export function Customer() {
   const callThem = async () => {
     if (!me || !check) return;
     try {
-      const got = await api<Asked>("ask", { customerId: me.person.id, need: check.need, lang });
+      const got = await api<Asked>("ask", { customerId: me.person.id, need: check.need, lang, count });
       setElapsed(0);
+      setLate(null);
       setAsked(got);
       setStage("calls");
       voice.speak(got.calling);
@@ -142,7 +161,7 @@ export function Customer() {
     try { setDeal(await api<DealView>(`deal?id=${id}`)); setStage("deal"); } catch (e) { fault(e); }
   };
   const startOver = () => {
-    setStage("ask"); setDeal(null); setAsked(null); setCheck(null); setText(""); setError("");
+    setStage("ask"); setDeal(null); setAsked(null); setLate(null); setCheck(null); setText(""); setError("");
     if (me) refresh(me.person.id).catch(() => {});
   };
   const ask = async (q: string) => {
@@ -161,7 +180,7 @@ export function Customer() {
   };
 
   const link = deal?.token && typeof window !== "undefined" ? `${window.location.origin}/w?t=${deal.token}` : "";
-  const allIn = asked ? elapsed > Math.max(...asked.cards.map((c) => c.call.after), 0) : false;
+  const allIn = asked ? elapsed > Math.max(...asked.cards.map((c) => c.call.after), 0) && !pending : false;
 
   return (
     <div className="app">
@@ -171,7 +190,7 @@ export function Customer() {
           <select value={lang} onChange={(e) => setLang(e.target.value as Lang)}>{LANGS.map((l) => <option key={l.id} value={l.id}>{l.name}</option>)}</select>
         </label>
       </header>
-      <p className="app__demo">A demo build. The calls are simulated and nobody&apos;s phone rings. The workers are made up.</p>
+      <p className="app__demo">{me?.live ? `Live calls are on: up to ${me.livePhones} real phones will ring. The other calls are simulated.` : <>A demo build. The calls are simulated and nobody&apos;s phone rings. The workers are made up.</>}</p>
 
       {stage === "ask" && (
         <section className="app__step">
@@ -184,6 +203,9 @@ export function Customer() {
               <button className="pk-btn pk-btn--lg" type="submit" disabled={!text.trim() || !me}>Go</button>
             </form>
           </div>
+          <label className="app__lang">How many to ring
+            <select value={count} onChange={(e) => setCount(Number(e.target.value))}>{[1, 2, 3, 4, 5].map((n) => <option key={n} value={n}>{n}</option>)}</select>
+          </label>
           <div className="tries"><span>Try</span><div>{EXAMPLES[lang].map((example) => <button type="button" key={example} onClick={() => { setText(example); understand(example); }}>{example}</button>)}</div></div>
 
           <div className="app__grid">
@@ -239,23 +261,31 @@ export function Customer() {
       {stage === "calls" && asked && (
         <section className="app__step">
           <h1>{allIn ? "Here is what they said" : `Calling ${asked.cards.length} ${asked.ask.trade.toLowerCase()}s`}</h1>
-          {allIn ? <Said line={asked.answers} onHear={() => voice.speak(asked.answers)} /> : <Said line={asked.calling} />}
+          {allIn ? <Said line={late ?? asked.answers} onHear={() => voice.speak(late ?? asked.answers)} /> : <Said line={asked.calling} />}
           <ul className="calls">
             {asked.cards.map((c) => {
-              const answered = elapsed > c.call.after;
+              const real = c.call.real;
+              const answered = real ? real.done : elapsed > c.call.after;
               return (
                 <li key={c.id} data-state={answered ? c.call.outcome : "calling"}>
                   <div className="calls__who">
-                    <b>{c.name}</b><span>{c.area} · {c.number}</span>
+                    <b>{c.name}</b>{real && <span className="pk-chip">Real call</span>}<span>{c.area} · {c.number}</span>
                     <span className="calls__record">{c.hiredBefore ? `You hired him ${c.hiredBefore === 1 ? "once" : c.hiredBefore + " times"}. ` : ""}{c.isNew ? "New here: no track record yet." : `${c.jobs} jobs, ${c.repeat} customers hired him again, on time in ${c.onTime}.`} <a href={`/p?id=${c.id}`} target="_blank" rel="noreferrer">His record</a></span>
                   </div>
                   <div className="calls__said">
-                    <span className="pk-chip" data-outcome={answered ? c.call.outcome : "calling"}>{answered ? OUTCOME[c.call.outcome] : "Ringing"}</span>
+                    <span className="pk-chip" data-outcome={answered ? c.call.outcome : "calling"}>{answered ? OUTCOME[c.call.outcome] : real ? "Ringing (real call)" : "Ringing"}</span>
                     {answered && c.call.said && <q>{c.call.said}</q>}
-                    {answered && c.call.outcome === "none" && <small>Rang out. One more try in ten minutes, then he is left alone.</small>}
-                    {answered && c.call.outcome === "unclear" && <small>That means &ldquo;I&apos;ll have to see&rdquo;. No price is guessed from it.</small>}
+                    {answered && !real && c.call.outcome === "none" && <small>Rang out. One more try in ten minutes, then he is left alone.</small>}
+                    {answered && !real && c.call.outcome === "unclear" && <small>That means &ldquo;I&apos;ll have to see&rdquo;. No price is guessed from it.</small>}
+                    {answered && real && c.call.outcome === "unclear" && <small>No clear yes and price on the call, so no price is guessed.</small>}
                     {answered && c.call.outcome === "free" && <button type="button" className="pk-btn" onClick={() => hire(c.id)}>Hire {c.name}: {rupees(c.call.price ?? 0)}, {c.call.when}</button>}
                   </div>
+                  {real?.done && (real.lines?.length || real.id) && (
+                    <div className="calls__real">
+                      {real.lines?.map((l, i) => <p key={i}><b>{l.role === "agent" ? "AI" : c.name}:</b> {l.text}</p>)}
+                      {real.id && <audio controls preload="none" src={`/api/call-audio?id=${encodeURIComponent(real.id)}`} />}
+                    </div>
+                  )}
                 </li>
               );
             })}

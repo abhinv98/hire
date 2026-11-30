@@ -24,7 +24,7 @@ Try it without installing anything: https://hire-production-e9808c66.up.railway.
 Other commands:
 
 ```bash
-npm test          # the deal engine's rules, 10 tests
+npm test          # the deal engine's rules, 12 tests
 npm run build     # production build
 npm start         # serve the production build
 npm run lint      # eslint
@@ -54,19 +54,32 @@ There are two parts: the front page at `/`, and the working app at `/app`.
 | Hearing and speaking | Real. The browser's own speech recognition and speech synthesis, in Hindi, Marathi and English. Speech recognition needs Chrome or Edge; the text box works everywhere and takes Wispr Flow dictation. |
 | Understanding the request | Real, by fixed rules (no model): the kind of work, the time and the area are picked out of the sentence. |
 | Who gets rung, and in what order | Real: people you hired before, then the strongest counted records, then new workers. |
-| The phone calls | **Simulated.** Nobody's phone rings. Each worker's answer is scripted. AI calls in India must be declared to the operator in advance (TRAI, September 2026), which needs a calling provider account. |
+| The phone calls | **Simulated** (unless live calls are set up, see below). Nobody's phone rings. Each worker's answer is scripted. AI calls in India must be declared to the operator in advance (TRAI, September 2026), which needs a calling provider account. |
 | The deal record | Real: every step is an entry, sealed with SHA-256 against the one before it. Nothing is edited or deleted. |
 | Money | Real rules: a payment counts only when the receiver confirms it. The UPI link is a sample with no account behind it. |
 | The worker's record and the trust rules | Real, worked out from finished jobs: customers are weighed by how many different workers they have hired, bunched-up jobs are set aside, and nothing is shown as a track record until it is one. |
 | The people | **Made up.** Nineteen sample workers and a history of finished jobs are created on first run. |
 | Sign-in | None. A customer is whoever holds the id their browser made; a worker is whoever holds the link. |
 
+## Live calls (optional)
+
+Without any of this, every call is simulated, as above. To ring real phones, set all four of these (see `.env.example`):
+
+| Variable | What it is |
+|---|---|
+| `ELEVENLABS_API_KEY` | ElevenLabs API key. It stays on the server and never reaches the browser. |
+| `HIRE_AGENT_ID` | The ElevenLabs agent that makes the call. It gets `{{job}}`, `{{area}}` and `{{when}}` in Hindi, and should collect three data fields: `free` (boolean), `price` (number, rupees) and `time` (string). |
+| `HIRE_AGENT_PHONE_ID` | The ElevenLabs id of the Twilio number it calls from. |
+| `HIRE_LIVE_NUMBERS` | Comma-separated phone numbers in E.164 form (`+91...`) of people who have agreed to be called. Ring only those. |
+
+When all four are set, the first workers on the list are rung for real, one on each listed number, and the rest stay simulated. The screen says so at the top. A real call shows a "Real call" badge, the transcript and the recording; its answer is read from the collected fields, a price is taken only when the worker said he is free and named one, and a call with no answer after 90 seconds counts as no answer. If any of the four is missing, nothing changes: all calls are simulated.
+
 ## Where things are
 
 | Path | What it is |
 |---|---|
 | `src/lib/engine.ts` | The rules: a deal and its steps, the seal, payments, understanding a request, the calling order, simulated calls, the worker's record, trust weights, the memory question. No imports; runs on the server, in the browser and under the test runner. |
-| `src/lib/engine.test.ts` | Ten tests of those rules. |
+| `src/lib/engine.test.ts` | Twelve tests of those rules. |
 | `src/lib/store.ts` | Storage (one JSON file, `data/hire.json`, or `HIRE_DATA`) and the sample data. |
 | `src/lib/words.ts` | Everything the product says aloud, in three languages, each with its English meaning. |
 | `src/app/api/[...path]/route.ts` | The server: every endpoint the screens use. |

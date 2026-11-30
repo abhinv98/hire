@@ -131,3 +131,8 @@
 @media (prefers-reduced-motion: reduce) {
   .calls .pk-chip[data-outcome="calling"] { animation: none; }
 }
+
+/* A real call (live mode only): its transcript and recording under the card */
+.calls__real { grid-column: 1 / -1; display: grid; gap: 4px; padding-top: 8px; border-top: 1px solid var(--hair); font-size: 14px; }
+.calls__real audio { width: 100%; max-width: 420px; margin-top: 4px; }
+.calls__who .pk-chip { justify-self: start; color: var(--ink); }

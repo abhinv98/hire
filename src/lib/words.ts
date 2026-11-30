@@ -39,6 +39,11 @@ export function whenIn(lang: Lang, when: string): string {
 
 export type Line = { text: string; en: string };
 
+/** The three short Hindi phrases a real call's agent puts in its script as {{job}}, {{area}} and {{when}}. */
+export function callVars(n: { trade: string; when: string; area: string }) {
+  return { job: `${pick("hi", TRADE[n.trade], n.trade)} का काम`, area: pick("hi", AREA[n.area], n.area), when: whenIn("hi", n.when) };
+}
+
 export const say = {
   /** Read back what was understood, before anyone is called. */
   readback(lang: Lang, n: { trade: string; when: string; area: string }): Line {

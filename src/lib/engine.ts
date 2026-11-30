@@ -27,7 +27,12 @@ export type Person = {
 };
 
 export type Outcome = "free" | "busy" | "none" | "unclear";
-export type Call = { workerId: string; outcome: Outcome; price?: number; when?: string; said: string; seconds: number; after: number };
+export type Call = {
+  workerId: string; outcome: Outcome; price?: number; when?: string; said: string; seconds: number; after: number;
+  /** Set only on a real phone call (live mode): the ElevenLabs conversation, when it was placed, and its transcript once done. */
+  real?: { id: string; at: string; done: boolean; lines?: Heard[] };
+};
+export type Heard = { role: "agent" | "user"; text: string };
 export type Ask = { id: string; customerId: string; need: string; trade: string; when: string; area: string; lang: Lang; calls: Call[]; at: string; dealId?: string };
 
 export type Kind =
@@ -294,10 +299,10 @@ export function understand(text: string, homeArea: string): Need {
 const finished = (deal: Deal) => { const step = stateOf(deal).step; return step === "done" || step === "closed"; };
 
 /**
- * Up to five workers of the trade asked for: first the ones this customer has hired before, then the ones with the
+ * Up to five (or `count`) workers of the trade asked for: first the ones this customer has hired before, then the ones with the
  * most counted jobs (nearer first when equal), then the ones with no record yet.
  */
-export function shortlist(ask: Pick<Ask, "customerId" | "trade" | "area">, people: Person[], deals: Deal[]): Person[] {
+export function shortlist(ask: Pick<Ask, "customerId" | "trade" | "area">, people: Person[], deals: Deal[], count = 5): Person[] {
   const workers = people.filter((p) => p.role === "worker" && (p.trades?.includes(ask.trade) || ask.trade === "Handyman"));
   const rank = (worker: Person) => {
     const mine = deals.some((d) => d.workerId === worker.id && d.customerId === ask.customerId && finished(d));
@@ -305,7 +310,7 @@ export function shortlist(ask: Pick<Ask, "customerId" | "trade" | "area">, peopl
     // A worker the tester has just added stands in for "someone this customer already knows".
     return (mine ? 1e6 : 0) + (worker.added ? 5e5 : 0) + counted * 100 + (worker.area === ask.area ? 50 : 0);
   };
-  return workers.map((w) => [rank(w), w] as const).sort((a, b) => b[0] - a[0]).slice(0, 5).map(([, w]) => w);
+  return workers.map((w) => [rank(w), w] as const).sort((a, b) => b[0] - a[0]).slice(0, count).map(([, w]) => w);
 }
 
 /**
@@ -328,6 +333,34 @@ export function simulateCalls(workers: Person[], when: string): Call[] {
       : "";
     return { workerId: worker.id, outcome, price: outcome === "free" ? price : undefined, when: outcome === "free" ? `${when.split(",")[0]}, ${slot}` : undefined, said, seconds: [31, 38, 45, 22, 41][i] ?? 30, after: [1500, 2400, 4300, 3100, 3700][i] ?? 3000 };
   });
+}
+
+/** The parts of an ElevenLabs conversation (GET /v1/convai/conversations/{id}) that a real call's answer is read from. */
+export type Conversation = {
+  status?: string;
+  transcript?: Array<{ role?: string; message?: string | null }>;
+  metadata?: { call_duration_secs?: number; phone_call?: { call_result?: string | null } | null };
+  analysis?: { data_collection_results?: Record<string, { value?: unknown } | undefined> } | null;
+};
+
+/**
+ * A finished real call, turned into the same answer a simulated call gives. The agent collects three fields: `free`
+ * (yes/no), `price` (rupees) and `time`. A price is taken only when the worker said he is free and named a number;
+ * nothing is guessed. Returns null while the call is still going on or still being analysed.
+ */
+export function realAnswer(c: Conversation): { outcome: Outcome; price?: number; when?: string; said: string; seconds: number; lines: Heard[] } | null {
+  if (c.status !== "done" && c.status !== "failed") return null;
+  const lines: Heard[] = (c.transcript ?? []).flatMap((t) => (t.role === "agent" || t.role === "user") && t.message?.trim() ? [{ role: t.role, text: t.message.trim() }] : []);
+  const said = lines.filter((l) => l.role === "user").map((l) => l.text).join(" ");
+  const seconds = c.metadata?.call_duration_secs ?? 0;
+  const result = c.metadata?.phone_call?.call_result;
+  if (c.status === "failed" || !said || (result && result !== "answered")) return { outcome: "none", said, seconds, lines };
+  const field = (name: string) => c.analysis?.data_collection_results?.[name]?.value;
+  const free = field("free"), price = field("price"), time = field("time");
+  if (free === true && typeof price === "number" && Number.isFinite(price) && price >= 0) {
+    return { outcome: "free", price, when: typeof time === "string" && time.trim() ? time.trim() : undefined, said, seconds, lines };
+  }
+  return { outcome: free === false ? "busy" : "unclear", said, seconds, lines };
 }
 
 /* ---------- The worker's record, and how much each customer's word counts ---------- */
