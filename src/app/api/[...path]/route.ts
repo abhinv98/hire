@@ -4,7 +4,7 @@
  * every step on two phones, and is the first thing to replace before real use.
  */
 import { existsSync, readFileSync, writeFileSync } from "node:fs";
-import { act, AREAS, customerRecord, intact, kmBetween, nearestArea, offer, profileOf, realAnswer, remember, shortlist, simulateCalls, stateOf, TRADE_NAMES, understand, type Action, type Ask, type Call, type Deal, type Lang, type Person, type Side, type Spot } from "@/lib/engine";
+import { act, AREAS, customerRecord, intact, kmBetween, NEAR_YOU, nearestArea, offer, profileOf, realAnswer, remember, shortlist, simulateCalls, stateOf, TRADE_NAMES, understand, type Action, type Ask, type Call, type Deal, type Lang, type Person, type Side, type Spot } from "@/lib/engine";
 import { clipFile, newId, open, reset, save, welcome, type Data } from "@/lib/store";
 import { callVars, say } from "@/lib/words";
 
@@ -76,7 +76,7 @@ async function nearby(key: string, trade: string, area: string, near: Spot | nul
     const response = await fetch("https://places.googleapis.com/v1/places:searchText", {
       method: "POST", signal: AbortSignal.timeout(10_000),
       headers: { "Content-Type": "application/json", "X-Goog-Api-Key": key, "X-Goog-FieldMask": "places.id,places.displayName,places.internationalPhoneNumber,places.rating,places.userRatingCount,places.location,places.formattedAddress" },
-      body: JSON.stringify({ textQuery: `${trade} in ${area}`, pageSize: 20, ...(near && { locationBias: { circle: { center: { latitude: near.lat, longitude: near.lng }, radius: 5000 } }, rankPreference: "DISTANCE" }) }),
+      body: JSON.stringify({ textQuery: area === NEAR_YOU ? trade : `${trade} in ${area}`, pageSize: 20, ...(near && { locationBias: { circle: { center: { latitude: near.lat, longitude: near.lng }, radius: 5000 } }, rankPreference: "DISTANCE" }) }),
     });
     if (!response.ok) return [];
     type Place = { id?: string; displayName?: { text?: string }; internationalPhoneNumber?: string; rating?: number; userRatingCount?: number; location?: { latitude?: number; longitude?: number }; formattedAddress?: string };
@@ -237,7 +237,7 @@ export async function POST(request: Request, { params }: { params: Promise<{ pat
     const live = liveSetup();
     if (live) {
       // Real people are about to be rung: take only work, areas and times the app itself produces, and keep to the hourly cap.
-      if (!TRADE_NAMES.includes(need.trade) || !AREAS.includes(need.area) || typeof need.when !== "string" || need.when.length > 40) return fail("A customer and a request are needed.");
+      if (!TRADE_NAMES.includes(need.trade) || ![...AREAS, NEAR_YOU].includes(need.area) || typeof need.when !== "string" || need.when.length > 40) return fail("A customer and a request are needed.");
       const hourAgo = Date.now() - 3_600_000;
       while (placed.length && placed[0] < hourAgo) placed.shift();
       if (placed.length + count > LIVE_PER_HOUR) return fail("The live-call limit for this hour is reached. Try later.", 429);

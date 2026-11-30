@@ -259,7 +259,7 @@ export function Customer() {
           <p className="app__you">You said: &ldquo;{check.need.need}&rdquo;</p>
           <h1>Did I get it right?</h1>
           <Said line={check.line} onHear={() => voice.speak(check.line)} />
-          <dl className="chips"><div><dt>Work</dt><dd>{check.need.trade}</dd></div><div><dt>When</dt><dd>{check.need.when}</dd></div><div><dt>Where</dt><dd>{check.need.area}{near ? " (near you)" : ""}</dd></div></dl>
+          <dl className="chips"><div><dt>Work</dt><dd>{check.need.trade}</dd></div><div><dt>When</dt><dd>{check.need.when}</dd></div><div><dt>Where</dt><dd>{check.need.area}{near && check.need.area !== "Near you" ? " (near you)" : ""}</dd></div></dl>
           {!near && !AREAS.some((a) => new RegExp(a, "i").test(check.need.need)) && <button type="button" className="pk-btn pk-btn--quiet" onClick={locate}>Use my location</button>}
           <div className="row">
             <button type="button" className="pk-btn pk-btn--lg pk-btn--yes" onClick={callThem}>Haan, call them</button>

@@ -299,7 +299,12 @@ export function kmBetween(a: Spot, b: Spot): number {
 }
 
 /** The area, of those the workers live in, nearest to where the customer is. */
-export const nearestArea = (at: Spot) => Object.entries(AREA_AT).sort(([, a], [, b]) => kmBetween(at, a) - kmBetween(at, b))[0][0];
+/** Said in place of an area name when the customer is far from every area the sample workers live in. */
+export const NEAR_YOU = "Near you";
+export const nearestArea = (at: Spot) => {
+  const [name, spot] = Object.entries(AREA_AT).sort(([, a], [, b]) => kmBetween(at, a) - kmBetween(at, b))[0];
+  return kmBetween(at, spot) > 25 ? NEAR_YOU : name; // another town or city: search around the customer, not a Navi Mumbai area
+};
 
 /** Picks the kind of work, the time and the area out of one sentence, by fixed rules. No model, no network. */
 export function understand(text: string, homeArea: string): Need {

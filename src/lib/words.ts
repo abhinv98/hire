@@ -22,7 +22,7 @@ const TRADE: Record<string, [hi: string, mr: string]> = {
 };
 const AREA: Record<string, [string, string]> = {
   Kamothe: ["कामोठे", "कामोठे"], Kharghar: ["खारघर", "खारघर"], Panvel: ["पनवेल", "पनवेल"], Kalamboli: ["कलंबोली", "कळंबोली"],
-  Belapur: ["बेलापुर", "बेलापूर"], Nerul: ["नेरुल", "नेरूळ"], Vashi: ["वाशी", "वाशी"], Seawoods: ["सीवुड्स", "सीवूड्स"],
+  "Near you": ["आपके आस-पास", "तुमच्या जवळपास"], Belapur: ["बेलापुर", "बेलापूर"], Nerul: ["नेरुल", "नेरूळ"], Vashi: ["वाशी", "वाशी"], Seawoods: ["सीवुड्स", "सीवूड्स"],
 };
 const pick = (lang: Lang, pair: [string, string] | undefined, en: string) => (lang === "en" || !pair ? en : pair[lang === "hi" ? 0 : 1]);
 
@@ -47,7 +47,7 @@ export function callVars(n: { trade: string; when: string; area: string }) {
 export const say = {
   /** Read back what was understood, before anyone is called. */
   readback(lang: Lang, n: { trade: string; when: string; area: string }): Line {
-    const en = `You need: ${n.trade}. ${n.when}, in ${n.area}. Is that right?`;
+    const en = `You need: ${n.trade}. ${n.when}, ${n.area === "Near you" ? "near you" : `in ${n.area}`}. Is that right?`;
     const trade = pick(lang, TRADE[n.trade], n.trade), area = pick(lang, AREA[n.area], n.area), when = whenIn(lang, n.when);
     if (lang === "hi") return { text: `आपको ${trade} चाहिए। ${when}, ${area} में। सही है?`, en };
     if (lang === "mr") return { text: `तुम्हाला ${trade} हवा आहे. ${when}, ${area} मध्ये. बरोबर आहे का?`, en };
