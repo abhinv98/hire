@@ -279,6 +279,8 @@ const TRADES: Array<[RegExp, string]> = [
   [/kapde|silai|tailor|blouse|pant|कपड़े|सिलाई/i, "Tailor"],
 ];
 export const AREAS = ["Kamothe", "Kharghar", "Panvel", "Kalamboli", "Belapur", "Nerul", "Vashi", "Seawoods"];
+/** Every kind of work a request can be, so the server can refuse anything else before a real call is placed. */
+export const TRADE_NAMES = [...TRADES.map(([, trade]) => trade), "Handyman"];
 
 export type Need = { need: string; trade: string; when: string; area: string };
 export type Spot = { lat: number; lng: number };
@@ -378,7 +380,7 @@ export function realAnswer(c: Conversation): { outcome: Outcome; price?: number;
   if (c.status === "failed" || !said || (result && result !== "answered")) return { outcome: "none", said, seconds, lines };
   const field = (name: string) => c.analysis?.data_collection_results?.[name]?.value;
   const free = field("free"), price = field("price"), time = field("time");
-  if (free === true && typeof price === "number" && Number.isFinite(price) && price >= 0) {
+  if (free === true && typeof price === "number" && Number.isFinite(price) && price > 0) {
     return { outcome: "free", price, when: typeof time === "string" && time.trim() ? time.trim() : undefined, said, seconds, lines };
   }
   return { outcome: free === false ? "busy" : "unclear", said, seconds, lines };

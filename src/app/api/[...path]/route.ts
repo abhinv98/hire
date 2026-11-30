@@ -4,7 +4,7 @@
  * every step on two phones, and is the first thing to replace before real use.
  */
 import { existsSync, readFileSync, writeFileSync } from "node:fs";
-import { act, customerRecord, intact, kmBetween, nearestArea, offer, profileOf, realAnswer, remember, shortlist, simulateCalls, stateOf, understand, type Action, type Ask, type Call, type Deal, type Lang, type Person, type Side, type Spot } from "@/lib/engine";
+import { act, AREAS, customerRecord, intact, kmBetween, nearestArea, offer, profileOf, realAnswer, remember, shortlist, simulateCalls, stateOf, TRADE_NAMES, understand, type Action, type Ask, type Call, type Deal, type Lang, type Person, type Side, type Spot } from "@/lib/engine";
 import { clipFile, newId, open, reset, save, welcome, type Data } from "@/lib/store";
 import { callVars, say } from "@/lib/words";
 
@@ -55,6 +55,9 @@ const ELEVENLABS = "https://api.elevenlabs.io/v1/convai";
 const LIVE_TIMEOUT = 180_000; // ringing + a trial announcement + the talk + analysis can pass 90 s
 
 const isPhone = (n: string) => /^\+[1-9]\d{7,14}$/.test(n);
+// A cap on real calls across all visitors, so a loop on /ask cannot ring phones or spend credit without end.
+const LIVE_PER_HOUR = Number(process.env.HIRE_LIVE_PER_HOUR) || 30;
+const placed: number[] = [];
 
 /**
  * Live mode needs the ElevenLabs key, agent and phone, and someone to ring: agreed test phones (HIRE_LIVE_NUMBERS),
@@ -80,7 +83,7 @@ async function nearby(key: string, trade: string, area: string, near: Spot | nul
     const { places = [] } = (await response.json()) as { places?: Place[] };
     const found = places.flatMap((p) => {
       const phone = "+" + (p.internationalPhoneNumber ?? "").replace(/\D/g, "");
-      if (!p.id || !p.displayName?.text || !isPhone(phone)) return [];
+      if (!p.id || !p.displayName?.text || !isPhone(phone) || !phone.startsWith("+91")) return []; // Indian numbers only
       const at = p.location?.latitude != null && p.location.longitude != null ? { lat: p.location.latitude, lng: p.location.longitude } : null;
       return [{ id: p.id, name: p.displayName.text, phone, address: p.formattedAddress ?? area, rating: p.rating, reviews: p.userRatingCount, km: near && at ? Math.round(kmBetween(near, at) * 10) / 10 : undefined }];
     });
@@ -232,6 +235,14 @@ export async function POST(request: Request, { params }: { params: Promise<{ pat
     const lang = langOf(body.lang);
     const count = Math.min(5, Math.max(1, Math.round(Number(body.count ?? 5)) || 5));
     const live = liveSetup();
+    if (live) {
+      // Real people are about to be rung: take only work, areas and times the app itself produces, and keep to the hourly cap.
+      if (!TRADE_NAMES.includes(need.trade) || !AREAS.includes(need.area) || typeof need.when !== "string" || need.when.length > 40) return fail("A customer and a request are needed.");
+      const hourAgo = Date.now() - 3_600_000;
+      while (placed.length && placed[0] < hourAgo) placed.shift();
+      if (placed.length + count > LIVE_PER_HOUR) return fail("The live-call limit for this hour is reached. Try later.", 429);
+      placed.push(...Array<number>(count).fill(Date.now()));
+    }
     const near = spotOf(body.near);
     // Live mode with a Places key: real businesses near the customer, as many as there are test phones in test mode.
     const found = live?.places ? (await nearby(live.places, need.trade, need.area, near)).slice(0, live.numbers.length ? Math.min(count, live.numbers.length) : count) : [];
